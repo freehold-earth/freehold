@@ -1191,20 +1191,26 @@ Threats:
 ```yaml
 Encryption:
   at_rest: AES-256-GCM
-  in_transit: TLS 1.3 with PFS
-  key_derivation: Argon2id
+  in_transit: TLS (version 1.3 enforced at the bundled reverse proxies)
+  key_derivation: PBKDF2-HMAC-SHA256, 100,000 iterations
   signatures: Ed25519
 
 Zero-Knowledge:
-  proving_system: Groth16
+  proving_system: PLONK-family zk-SNARK with KZG commitments (Midnight)
   curves: BLS12-381
-  trusted_setup: Powers of Tau ceremony
+  trusted_setup: Universal one-time structured reference string
 
 Blockchain:
   consensus: Ouroboros Praos (Cardano)
   finality: 30 confirmations
   rollback_protection: 2160 blocks
 ```
+
+The `Encryption` and `Zero-Knowledge` entries describe the code as it stands.
+
+The key derivation setting is below current guidance. The [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) prefers Argon2id, and asks for 600,000 iterations where PBKDF2-HMAC-SHA256 is used. [RFC 9106](https://www.rfc-editor.org/rfc/rfc9106.html) gives the recommended Argon2id parameters.
+
+The zero-knowledge entries are Midnight's, as its [documentation](https://docs.midnight.network/concepts/zk-snark-vs-zk-stark) and its [proof system repository](https://github.com/midnightntwrk/midnight-zk) describe them.
 
 ### Data Retention Enforcement
 
