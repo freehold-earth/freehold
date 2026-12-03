@@ -218,7 +218,7 @@ importers:
         version: 5.0.0
       '@midnightntwrk/wallet-sdk':
         specifier: 2.0.0
-        version: 2.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.22.0)
+        version: 2.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.23.1)
       effect:
         specifier: ^3.22.1
         version: 3.22.2
@@ -273,7 +273,7 @@ importers:
         version: 4.0.0
       '@midnightntwrk/wallet-sdk':
         specifier: 2.0.0
-        version: 2.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.22.0)
+        version: 2.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.23.1)
       memory-level:
         specifier: 3.1.0
         version: 3.1.0
@@ -3073,8 +3073,8 @@ packages:
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
 
-  ws@8.22.0:
-    resolution: {integrity: sha512-Ydggc987+RO0AnWtZ/7Wq9FtNvcrL1b/RO0ud9mWjUPgDrsAAwQSF51sm2hm1XofbU/4jkpGEsLFsZZxU+1DOg==}
+  ws@8.23.1:
+    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -3125,7 +3125,7 @@ packages:
 
 snapshots:
 
-  '@apollo/client@4.3.3(graphql-ws@6.4.1(graphql@17.1.0)(ws@8.22.0))(graphql@17.1.0)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(rxjs@7.8.2)':
+  '@apollo/client@4.3.3(graphql-ws@6.4.1(graphql@17.1.0)(ws@8.23.1))(graphql@17.1.0)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(rxjs@7.8.2)':
     dependencies:
       '@graphql-typed-document-node/core': 3.2.0(graphql@17.1.0)
       '@wry/caches': 1.0.1
@@ -3137,7 +3137,7 @@ snapshots:
       rxjs: 7.8.2
       tslib: 2.8.1
     optionalDependencies:
-      graphql-ws: 6.4.1(graphql@17.1.0)(ws@8.22.0)
+      graphql-ws: 6.4.1(graphql@17.1.0)(ws@8.23.1)
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
 
@@ -3739,7 +3739,7 @@ snapshots:
 
   '@midnight-ntwrk/midnight-js-indexer-public-data-provider@5.0.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
     dependencies:
-      '@apollo/client': 4.3.3(graphql-ws@6.4.1(graphql@17.1.0)(ws@8.22.0))(graphql@17.1.0)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(rxjs@7.8.2)
+      '@apollo/client': 4.3.3(graphql-ws@6.4.1(graphql@17.1.0)(ws@8.23.1))(graphql@17.1.0)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(rxjs@7.8.2)
       '@graphql-typed-document-node/core': 3.2.0(graphql@17.1.0)
       '@midnight-ntwrk/midnight-js-protocol': 5.0.0
       '@midnight-ntwrk/midnight-js-types': 5.0.0
@@ -3747,10 +3747,10 @@ snapshots:
       buffer: 6.0.3
       cross-fetch: 4.1.0
       graphql: 17.1.0
-      graphql-ws: 6.4.1(graphql@17.1.0)(ws@8.22.0)
-      isomorphic-ws: 5.0.0(ws@8.22.0)
+      graphql-ws: 6.4.1(graphql@17.1.0)(ws@8.23.1)
+      isomorphic-ws: 5.0.0(ws@8.23.1)
       rxjs: 7.8.2
-      ws: 8.22.0
+      ws: 8.23.1
     transitivePeerDependencies:
       - '@fastify/websocket'
       - bufferutil
@@ -3829,12 +3829,12 @@ snapshots:
       '@scure/base': 2.4.0
       '@subsquid/scale-codec': 4.0.1
 
-  '@midnightntwrk/wallet-sdk-capabilities@4.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.22.0)':
+  '@midnightntwrk/wallet-sdk-capabilities@4.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.23.1)':
     dependencies:
       '@midnightntwrk/ledger-v8': 8.1.3
       '@midnightntwrk/ledger-v9': 1.0.0
       '@midnightntwrk/wallet-sdk-abstractions': 3.0.0
-      '@midnightntwrk/wallet-sdk-indexer-client': 2.0.0(ws@8.22.0)
+      '@midnightntwrk/wallet-sdk-indexer-client': 2.0.0(ws@8.23.1)
       '@midnightntwrk/wallet-sdk-node-client': 2.0.0(@effect/platform@0.97.2(effect@3.22.2))(@midnightntwrk/ledger-v9@1.0.0)(@midnightntwrk/wallet-sdk-prover-client@2.0.0)(supports-color@7.2.0)
       '@midnightntwrk/wallet-sdk-prover-client': 2.0.0
       '@midnightntwrk/wallet-sdk-utilities': 1.3.0
@@ -3852,14 +3852,14 @@ snapshots:
       - utf-8-validate
       - ws
 
-  '@midnightntwrk/wallet-sdk-dust-wallet@5.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.22.0)':
+  '@midnightntwrk/wallet-sdk-dust-wallet@5.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.23.1)':
     dependencies:
       '@midnightntwrk/ledger-v8': 8.1.3
       '@midnightntwrk/ledger-v9': 1.0.0
       '@midnightntwrk/wallet-sdk-abstractions': 3.0.0
       '@midnightntwrk/wallet-sdk-address-format': 4.0.0
-      '@midnightntwrk/wallet-sdk-capabilities': 4.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.22.0)
-      '@midnightntwrk/wallet-sdk-indexer-client': 2.0.0(ws@8.22.0)
+      '@midnightntwrk/wallet-sdk-capabilities': 4.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.23.1)
+      '@midnightntwrk/wallet-sdk-indexer-client': 2.0.0(ws@8.23.1)
       '@midnightntwrk/wallet-sdk-runtime': 2.0.0
       '@midnightntwrk/wallet-sdk-utilities': 1.3.0
       effect: 3.22.2
@@ -3875,18 +3875,18 @@ snapshots:
       - utf-8-validate
       - ws
 
-  '@midnightntwrk/wallet-sdk-facade@5.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.22.0)':
+  '@midnightntwrk/wallet-sdk-facade@5.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.23.1)':
     dependencies:
       '@midnightntwrk/ledger-v8': 8.1.3
       '@midnightntwrk/ledger-v9': 1.0.0
       '@midnightntwrk/wallet-sdk-abstractions': 3.0.0
       '@midnightntwrk/wallet-sdk-address-format': 4.0.0
-      '@midnightntwrk/wallet-sdk-capabilities': 4.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.22.0)
-      '@midnightntwrk/wallet-sdk-dust-wallet': 5.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.22.0)
+      '@midnightntwrk/wallet-sdk-capabilities': 4.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.23.1)
+      '@midnightntwrk/wallet-sdk-dust-wallet': 5.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.23.1)
       '@midnightntwrk/wallet-sdk-hd': 4.0.0
-      '@midnightntwrk/wallet-sdk-indexer-client': 2.0.0(ws@8.22.0)
-      '@midnightntwrk/wallet-sdk-shielded': 4.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.22.0)
-      '@midnightntwrk/wallet-sdk-unshielded-wallet': 4.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.22.0)
+      '@midnightntwrk/wallet-sdk-indexer-client': 2.0.0(ws@8.23.1)
+      '@midnightntwrk/wallet-sdk-shielded': 4.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.23.1)
+      '@midnightntwrk/wallet-sdk-unshielded-wallet': 4.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.23.1)
       '@midnightntwrk/wallet-sdk-utilities': 1.3.0
       effect: 3.22.2
       rxjs: 7.8.2
@@ -3906,7 +3906,7 @@ snapshots:
       '@scure/bip32': 2.4.0
       '@scure/bip39': 2.4.0
 
-  '@midnightntwrk/wallet-sdk-indexer-client@2.0.0(ws@8.22.0)':
+  '@midnightntwrk/wallet-sdk-indexer-client@2.0.0(ws@8.23.1)':
     dependencies:
       '@graphql-typed-document-node/core': 3.2.0(graphql@17.1.0)
       '@midnightntwrk/wallet-sdk-utilities': 1.3.0
@@ -3914,7 +3914,7 @@ snapshots:
       fflate: 0.8.3
       graphql: 17.1.0
       graphql-http: 1.23.1(graphql@17.1.0)
-      graphql-ws: 6.4.1(graphql@17.1.0)(ws@8.22.0)
+      graphql-ws: 6.4.1(graphql@17.1.0)(ws@8.23.1)
     transitivePeerDependencies:
       - '@fastify/websocket'
       - crossws
@@ -3956,14 +3956,14 @@ snapshots:
       effect: 3.22.2
       rxjs: 7.8.2
 
-  '@midnightntwrk/wallet-sdk-shielded@4.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.22.0)':
+  '@midnightntwrk/wallet-sdk-shielded@4.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.23.1)':
     dependencies:
       '@midnightntwrk/ledger-v8': 8.1.3
       '@midnightntwrk/ledger-v9': 1.0.0
       '@midnightntwrk/wallet-sdk-abstractions': 3.0.0
       '@midnightntwrk/wallet-sdk-address-format': 4.0.0
-      '@midnightntwrk/wallet-sdk-capabilities': 4.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.22.0)
-      '@midnightntwrk/wallet-sdk-indexer-client': 2.0.0(ws@8.22.0)
+      '@midnightntwrk/wallet-sdk-capabilities': 4.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.23.1)
+      '@midnightntwrk/wallet-sdk-indexer-client': 2.0.0(ws@8.23.1)
       '@midnightntwrk/wallet-sdk-runtime': 2.0.0
       '@midnightntwrk/wallet-sdk-utilities': 1.3.0
       effect: 3.22.2
@@ -3979,14 +3979,14 @@ snapshots:
       - utf-8-validate
       - ws
 
-  '@midnightntwrk/wallet-sdk-unshielded-wallet@4.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.22.0)':
+  '@midnightntwrk/wallet-sdk-unshielded-wallet@4.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.23.1)':
     dependencies:
       '@midnightntwrk/ledger-v8': 8.1.3
       '@midnightntwrk/ledger-v9': 1.0.0
       '@midnightntwrk/wallet-sdk-abstractions': 3.0.0
       '@midnightntwrk/wallet-sdk-address-format': 4.0.0
-      '@midnightntwrk/wallet-sdk-capabilities': 4.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.22.0)
-      '@midnightntwrk/wallet-sdk-indexer-client': 2.0.0(ws@8.22.0)
+      '@midnightntwrk/wallet-sdk-capabilities': 4.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.23.1)
+      '@midnightntwrk/wallet-sdk-indexer-client': 2.0.0(ws@8.23.1)
       '@midnightntwrk/wallet-sdk-runtime': 2.0.0
       '@midnightntwrk/wallet-sdk-utilities': 1.3.0
       effect: 3.22.2
@@ -4007,22 +4007,22 @@ snapshots:
       effect: 3.22.2
       rxjs: 7.8.2
 
-  '@midnightntwrk/wallet-sdk@2.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.22.0)':
+  '@midnightntwrk/wallet-sdk@2.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.23.1)':
     dependencies:
       '@midnightntwrk/ledger-v8': 8.1.3
       '@midnightntwrk/ledger-v9': 1.0.0
       '@midnightntwrk/wallet-sdk-abstractions': 3.0.0
       '@midnightntwrk/wallet-sdk-address-format': 4.0.0
-      '@midnightntwrk/wallet-sdk-capabilities': 4.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.22.0)
-      '@midnightntwrk/wallet-sdk-dust-wallet': 5.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.22.0)
-      '@midnightntwrk/wallet-sdk-facade': 5.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.22.0)
+      '@midnightntwrk/wallet-sdk-capabilities': 4.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.23.1)
+      '@midnightntwrk/wallet-sdk-dust-wallet': 5.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.23.1)
+      '@midnightntwrk/wallet-sdk-facade': 5.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.23.1)
       '@midnightntwrk/wallet-sdk-hd': 4.0.0
-      '@midnightntwrk/wallet-sdk-indexer-client': 2.0.0(ws@8.22.0)
+      '@midnightntwrk/wallet-sdk-indexer-client': 2.0.0(ws@8.23.1)
       '@midnightntwrk/wallet-sdk-node-client': 2.0.0(@effect/platform@0.97.2(effect@3.22.2))(@midnightntwrk/ledger-v9@1.0.0)(@midnightntwrk/wallet-sdk-prover-client@2.0.0)(supports-color@7.2.0)
       '@midnightntwrk/wallet-sdk-prover-client': 2.0.0
       '@midnightntwrk/wallet-sdk-runtime': 2.0.0
-      '@midnightntwrk/wallet-sdk-shielded': 4.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.22.0)
-      '@midnightntwrk/wallet-sdk-unshielded-wallet': 4.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.22.0)
+      '@midnightntwrk/wallet-sdk-shielded': 4.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.23.1)
+      '@midnightntwrk/wallet-sdk-unshielded-wallet': 4.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.23.1)
       '@midnightntwrk/wallet-sdk-utilities': 1.3.0
     transitivePeerDependencies:
       - '@effect/platform'
@@ -4389,7 +4389,7 @@ snapshots:
     dependencies:
       '@polkadot/x-global': 14.0.3
       tslib: 2.8.1
-      ws: 8.22.0
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -5205,11 +5205,11 @@ snapshots:
       graphql: 17.1.0
       tslib: 2.8.1
 
-  graphql-ws@6.4.1(graphql@17.1.0)(ws@8.22.0):
+  graphql-ws@6.4.1(graphql@17.1.0)(ws@8.23.1):
     dependencies:
       graphql: 17.1.0
     optionalDependencies:
-      ws: 8.22.0
+      ws: 8.23.1
 
   graphql@17.1.0: {}
 
@@ -5254,9 +5254,9 @@ snapshots:
 
   isexe@2.0.0: {}
 
-  isomorphic-ws@5.0.0(ws@8.22.0):
+  isomorphic-ws@5.0.0(ws@8.23.1):
     dependencies:
-      ws: 8.22.0
+      ws: 8.23.1
 
   isomorphic.js@0.2.5: {}
 
@@ -5811,7 +5811,7 @@ snapshots:
 
   smoldot@2.0.26:
     dependencies:
-      ws: 8.22.0
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -6051,7 +6051,7 @@ snapshots:
 
   wrappy@1.0.2: {}
 
-  ws@8.22.0: {}
+  ws@8.23.1: {}
 
   y-indexeddb@9.0.12(yjs@13.6.33):
     dependencies:
