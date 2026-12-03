@@ -16,6 +16,9 @@ on:
         description: "Component tag to release (e.g. agent-v0.2.0)"
         required: true
 
+# No job gets a token permission it does not ask for.
+permissions: {}
+
 jobs:
   resolve:
     runs-on: ubuntu-latest
