@@ -59,6 +59,7 @@ def tls_server(certs: Path) -> Iterator[str]:
     """A server on loopback holding the zkp certificate; yields its https:// address."""
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Health)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_3
     context.load_cert_chain(certs / "zkp.crt", certs / "zkp.key")
     server.socket = context.wrap_socket(server.socket, server_side=True)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
