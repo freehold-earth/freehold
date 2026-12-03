@@ -28,8 +28,9 @@ jobs:
       version: ${{ steps.parse.outputs.version }}
     steps:
       - id: parse
+        env:
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
         run: |
-          TAG="${{ github.event.release.tag_name || github.event.inputs.tag }}"
           case "$TAG" in
             agent-v*|spec-v*|context-store-v*|contracts-v*|identity-v*|zkp-v*) ;;
             *) echo "Tag '$TAG' is not <component>-v<version>"; exit 1 ;;
@@ -60,12 +61,16 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - id: pkg
+        env:
+          COMPONENT: ${{ needs.resolve.outputs.component }}
         run: |
-          case "${{ needs.resolve.outputs.component }}" in
+          case "$COMPONENT" in
             zkp) echo "dir=zkp/sdk" >> "$GITHUB_OUTPUT"; echo "name=@freehold-earth/zkp-sdk" >> "$GITHUB_OUTPUT" ;;
-            *)   echo "dir=${{ needs.resolve.outputs.component }}" >> "$GITHUB_OUTPUT"; echo "name=@freehold-earth/${{ needs.resolve.outputs.component }}" >> "$GITHUB_OUTPUT" ;;
+            *)   echo "dir=$COMPONENT" >> "$GITHUB_OUTPUT"; echo "name=@freehold-earth/$COMPONENT" >> "$GITHUB_OUTPUT" ;;
           esac
-      - run: pnpm --filter ${{ steps.pkg.outputs.name }} build
+      - env:
+          PACKAGE: ${{ steps.pkg.outputs.name }}
+        run: pnpm --filter "$PACKAGE" build
       # Trusted publishing (OIDC) needs npm >= 11.5.1; Node 22's bundled npm is older.
       - run: npm install -g npm@11 && npm --version
       - run: npm publish --provenance --access public
@@ -84,8 +89,10 @@ jobs:
           ref: ${{ needs.resolve.outputs.tag }}
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - id: pkg
+        env:
+          COMPONENT: ${{ needs.resolve.outputs.component }}
         run: |
-          case "${{ needs.resolve.outputs.component }}" in
+          case "$COMPONENT" in
             agent) echo "name=freehold-agent" >> "$GITHUB_OUTPUT" ;;
             spec)  echo "name=freehold-preimage" >> "$GITHUB_OUTPUT" ;;
           esac
@@ -100,7 +107,9 @@ jobs:
           PY
           cat preimage-pin.txt
           uv pip compile --no-cache preimage-pin.txt
-      - run: uv build --package ${{ steps.pkg.outputs.name }}
+      - env:
+          PACKAGE: ${{ steps.pkg.outputs.name }}
+        run: uv build --package "$PACKAGE"
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
 
   docker:
