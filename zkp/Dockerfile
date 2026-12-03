@@ -1,5 +1,5 @@
 # Build context is the repository root: docker build -f zkp/Dockerfile .
-FROM node:22-alpine AS builder
+FROM node:25-alpine AS builder
 WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@12.14.0 --activate
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
@@ -8,7 +8,7 @@ COPY . .
 RUN pnpm install --offline --frozen-lockfile --ignore-scripts
 RUN pnpm --filter @freehold-earth/zkp-sdk build
 
-FROM node:22-alpine
+FROM node:25-alpine
 WORKDIR /app
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/zkp ./zkp
