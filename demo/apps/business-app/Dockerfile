@@ -1,5 +1,5 @@
 # Build context is the repository root: docker build -f demo/apps/business-app/Dockerfile .
-FROM node:22-alpine AS builder
+FROM node:25-alpine AS builder
 ARG VITE_API_URL=https://localhost:8082
 ARG VITE_ENABLE_SERVICE_FLOW=true
 ENV VITE_API_URL=$VITE_API_URL
