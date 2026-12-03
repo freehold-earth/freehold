@@ -293,7 +293,7 @@ async function handleRequest(
         sendJson(res, { error: err.message, dustAddress: err.dustAddress }, 402);
         return;
       }
-      console.error(`[ZKP] Error generating ${proofType} proof:`, err);
+      console.error("[ZKP] Error generating %s proof:", proofType, err);
       sendJson(res, { error: "Proof generation failed" }, 500);
     }
     return;

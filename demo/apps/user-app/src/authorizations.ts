@@ -162,7 +162,7 @@ export async function listAuthorizations(
   const records: SerializedAuthorizationRecord[] = [];
   results.forEach((result, i) => {
     if (result.status === "rejected") {
-      console.warn(`Skipping ${keys[i]}: could not be read`, result.reason);
+      console.warn("Skipping %s: could not be read", keys[i], result.reason);
     } else if (result.value && isRecord(result.value.data)) {
       records.push(result.value.data);
     } else if (result.value) {
