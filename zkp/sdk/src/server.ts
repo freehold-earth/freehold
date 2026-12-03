@@ -57,8 +57,8 @@ interface ProofHandler {
   generate(input: unknown): Promise<unknown>;
 }
 
-// Proof handlers registry
-const proofHandlers: Record<string, ProofHandler> = {};
+// A Map, so a request cannot name an inherited object property as a proof type.
+const proofHandlers = new Map<string, ProofHandler>();
 
 /**
  * Load all proof handlers from the barrel export.
@@ -88,12 +88,12 @@ function loadProofHandlers(): ProofConfig & MidnightConfig {
 
     // Register with lowercase name (e.g., "ageverification")
     const lowerName = name.toLowerCase();
-    proofHandlers[lowerName] = handler;
+    proofHandlers.set(lowerName, handler);
 
     // Also register short name (e.g., "age" from "AgeVerification")
     const shortName = name.replace(/Verification|Proof$/i, "").toLowerCase();
     if (shortName !== lowerName) {
-      proofHandlers[shortName] = handler;
+      proofHandlers.set(shortName, handler);
     }
 
     console.log(`[ZKP] Loaded proof handler: ${shortName}`);
@@ -247,7 +247,7 @@ async function handleRequest(
     sendJson(res, {
       service: "freehold-zkp",
       version: SERVICE_VERSION,
-      supportedProofTypes: [...new Set(Object.keys(proofHandlers))],
+      supportedProofTypes: [...proofHandlers.keys()],
       endpoints: ["/health", "/proofs/:type"],
     });
     return;
@@ -256,12 +256,12 @@ async function handleRequest(
   // Handle POST /proofs/:type
   if (method === "POST" && url?.startsWith("/proofs/")) {
     const proofType = url.split("/")[2];
-    const handler = proofHandlers[proofType];
+    const handler = proofHandlers.get(proofType);
 
     if (!handler) {
       sendJson(res, {
         error: `Unknown proof type: ${proofType}`,
-        available: [...new Set(Object.keys(proofHandlers))]
+        available: [...proofHandlers.keys()]
       }, 400);
       return;
     }
@@ -324,6 +324,6 @@ const server = createServer(
 
 server.listen(PORT, BIND_ADDRESS, () => {
   console.log(`Freehold ZKP Service starting on https://${BIND_ADDRESS}:${PORT}`);
-  console.log(`Loaded proof types: ${[...new Set(Object.keys(proofHandlers))].join(", ")}`);
+  console.log(`Loaded proof types: ${[...proofHandlers.keys()].join(", ")}`);
   console.log(`Health check: https://localhost:${PORT}/health`);
 });
