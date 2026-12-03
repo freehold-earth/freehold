@@ -251,7 +251,7 @@ export async function listPolicies(store: PolicyStore): Promise<StoredPolicy[]> 
     try {
       listed.push({ key, policy: entry.data, termsHash: await termsHash(entry.data) });
     } catch (err) {
-      console.warn(`Skipping ${key}: its terms cannot be exported`, err);
+      console.warn("Skipping %s: its terms cannot be exported", key, err);
     }
   }
   return listed;
