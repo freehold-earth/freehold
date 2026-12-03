@@ -83,7 +83,7 @@ export interface EphemeralWallet {
 export interface FundingLinkProof {
   /** The ephemeral wallet address being proven */
   ephemeralAddress: string
-  /** ZK proof data (Groth16) */
+  /** ZK proof data */
   proof: Uint8Array
   /** Public inputs to the proof */
   publicInputs: {

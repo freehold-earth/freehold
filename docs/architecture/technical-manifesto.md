@@ -153,7 +153,7 @@ Rather than inventing new technology, Freehold assembles proven components:
 - **Identity:** W3C DIDs (established standard; `did:key` in pci-identity today, Cardano-anchored methods implementation-deferred)
 - **Storage:** CRDTs (battle-tested in production)
 - **Blockchain:** Cardano (operational since 2017)
-- **ZKPs:** Midnight (Kūkolu mainnet live 17 Mar 2026) built on Groth16 (widely validated)
+- **ZKPs:** Midnight (Kūkolu mainnet live 17 Mar 2026) built on a [PLONK-family zk-SNARK over the BLS12-381 curve](https://docs.midnight.network/concepts/zk-snark-vs-zk-stark)
 
 ### 4.4 Digital Inclusion
 A critical concern in the context economy: will digital context become the new identity, excluding those without established digital histories from banking, housing, and essential services? Freehold addresses this through zero-knowledge proofs—users can prove credentials and claims without requiring a surveillance-generated digital footprint. This enables participation in the digital economy without first being surveilled into it.
