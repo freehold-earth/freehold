@@ -1,6 +1,7 @@
 version: 2
-# Version updates run monthly. Security updates are not scheduled and still
-# open as soon as an advisory lands.
+# Version updates run weekly for JavaScript and Python packages, which move
+# fastest, and monthly for the rest. Security updates are not scheduled and
+# still open as soon as an advisory lands.
 updates:
   # Every action in .github/workflows is pinned to a commit SHA, with the
   # release it stands for in a trailing comment. A pinned SHA cannot be moved
@@ -43,7 +44,7 @@ updates:
   - package-ecosystem: "npm"
     directory: "/"
     schedule:
-      interval: "monthly"
+      interval: "weekly"
     commit-message:
       prefix: "build"
       include: "scope"
@@ -57,7 +58,7 @@ updates:
   - package-ecosystem: "uv"
     directory: "/"
     schedule:
-      interval: "monthly"
+      interval: "weekly"
     commit-message:
       prefix: "build"
       include: "scope"
