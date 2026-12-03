@@ -1,6 +1,7 @@
 version: 2
-# Version updates run monthly. Security updates are not scheduled and still
-# open as soon as an advisory lands.
+# Version updates run weekly for JavaScript and Python packages, which move
+# fastest, and monthly for the rest. Security updates are not scheduled and
+# still open as soon as an advisory lands.
 updates:
   # Every action in .github/workflows is pinned to a commit SHA, with the
   # release it stands for in a trailing comment. A pinned SHA cannot be moved
@@ -34,6 +35,59 @@ updates:
       include: "scope"
     groups:
       go-modules:
+        update-types:
+          - "minor"
+          - "patch"
+
+  # JavaScript packages. pnpm projects use the "npm" ecosystem. The root holds
+  # the one lockfile for every package in the workspace.
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "build"
+      include: "scope"
+    groups:
+      javascript-packages:
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Python packages. The root holds the one lockfile for the uv workspace.
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "build"
+      include: "scope"
+    groups:
+      python-packages:
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Base images named in each Dockerfile.
+  # NOTE: Compose files are not covered. Their chain images are pinned to match
+  # mainnet and must not move on a schedule.
+  - package-ecosystem: "docker"
+    directories:
+      - "/agent"
+      - "/cmd/freehold"
+      - "/context-store"
+      - "/contracts"
+      - "/demo/apps/business-app"
+      - "/demo/apps/user-app"
+      - "/demo/operator/server"
+      - "/zkp"
+    schedule:
+      interval: "monthly"
+    commit-message:
+      prefix: "build"
+      include: "scope"
+    groups:
+      base-images:
         update-types:
           - "minor"
           - "patch"
