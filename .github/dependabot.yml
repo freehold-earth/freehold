@@ -53,6 +53,11 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    # Midnight packages move as one set with the chain images, by hand.
+    # NOTE: This also stops security update pull requests for them.
+    ignore:
+      - dependency-name: "@midnight-ntwrk/*"
+      - dependency-name: "@midnightntwrk/*"
 
   # Python packages. The root holds the one lockfile for the uv workspace.
   - package-ecosystem: "uv"
