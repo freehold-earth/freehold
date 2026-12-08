@@ -14,7 +14,7 @@ Repository = "https://github.com/freehold-earth/freehold/tree/main/spec"
 Specification = "https://github.com/freehold-earth/freehold/blob/main/spec/protocols/preimage-encoding.md"
 
 [build-system]
-requires = ["uv_build>=0.13.10,<0.14"]
+requires = ["uv_build>=0.13.13,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv]
