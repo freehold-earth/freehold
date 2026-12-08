@@ -408,13 +408,14 @@ describe("authorization record preimage", () => {
     expect(() => authorizationPreimage(wrongType)).toThrow(TypeError)
   })
 
-  it.each(rejectedTexts)("rejects the spec's must-reject text case $name", ({
-    text,
-  }) => {
-    expect(() =>
-      authorizationPreimage({ ...vectorRecord, purpose: text }),
-    ).toThrow(TypeError)
-  })
+  it.each(rejectedTexts)(
+    "rejects the spec's must-reject text case $name",
+    ({ text }) => {
+      expect(() =>
+        authorizationPreimage({ ...vectorRecord, purpose: text }),
+      ).toThrow(TypeError)
+    },
+  )
 
   it("covers every text rejection case the spec gives as code points", () => {
     expect(rejectedTexts.map((entry) => entry.name)).toEqual([
