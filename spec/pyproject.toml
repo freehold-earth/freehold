@@ -28,7 +28,7 @@ module-root = "src"
 dev = [
     "jsonschema>=4.26.0",
     "pytest>=9.2.0",
-    "ty>=0.0.1a1",
+    "ty>=1.2.0",
 ]
 
 [tool.ruff]
