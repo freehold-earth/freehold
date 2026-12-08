@@ -96,3 +96,8 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    # The Node major version is chosen by hand, from the long-term support lines.
+    ignore:
+      - dependency-name: "node"
+        update-types:
+          - "version-update:semver-major"
