@@ -12,7 +12,7 @@ COPY . .
 RUN pnpm install --offline --frozen-lockfile --ignore-scripts
 RUN pnpm --filter business-app... build
 
-FROM nginx:1.29-alpine
+FROM nginx:1.31-alpine
 COPY --from=builder /app/demo/apps/business-app/dist /usr/share/nginx/html
 # One template serves both apps; nginx renders it with these at startup. APP
 # names the compose secrets the template reads: /run/secrets/${APP}_cert and _key.
