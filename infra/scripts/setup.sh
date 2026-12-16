@@ -106,7 +106,7 @@ fi
 # Pull base images
 echo ""
 echo "Pulling base images..."
-docker pull node:22-alpine
+docker pull node:24-alpine
 docker pull python:3.12-slim
 
 # Build services

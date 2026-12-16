@@ -39,12 +39,12 @@
     "rxjs": "^7.8.0"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
+    "@types/node": "^24.0.0",
     "tsup": "^9.0.0",
     "typescript": "^6.0.3"
   },
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=24.7.0"
   },
   "license": "Apache-2.0",
   "repository": {

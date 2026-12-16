@@ -136,7 +136,7 @@ proof reports what it cost as `dustFee` (specks, decimal string).
 
 ### Prerequisites
 
-1. **Node.js 22+** and **pnpm**
+1. **Node.js 24.7+** and **pnpm**
 2. **Docker** and **Docker Compose** (for local Midnight network)
 3. **Compact Compiler** (Midnight's contract language)
 

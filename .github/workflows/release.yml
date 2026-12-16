@@ -56,7 +56,7 @@ jobs:
           version: 12
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "22"
+          node-version: "24"
           registry-url: "https://registry.npmjs.org"
           cache: pnpm
       - run: pnpm install --frozen-lockfile
@@ -71,8 +71,6 @@ jobs:
       - env:
           PACKAGE: ${{ steps.pkg.outputs.name }}
         run: pnpm --filter "$PACKAGE" build
-      # Trusted publishing (OIDC) needs npm >= 11.5.1; Node 22's bundled npm is older.
-      - run: npm install -g npm@11 && npm --version
       - run: npm publish --provenance --access public
         working-directory: ${{ steps.pkg.outputs.dir }}
 

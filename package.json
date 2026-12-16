@@ -2,7 +2,7 @@
   "name": "freehold",
   "private": true,
   "license": "Apache-2.0",
-  "engines": { "node": ">=22" },
+  "engines": { "node": ">=24.7.0" },
   "scripts": {
     "build": "pnpm -r --if-present --filter \"!@freehold-earth/zkp-contract\" build",
     "lint": "pnpm -r --if-present --filter \"!@freehold-earth/zkp-contract\" lint",

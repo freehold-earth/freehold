@@ -120,7 +120,7 @@ validator spal {
 
 1. **Aiken** - Cardano smart contract language
 2. **Docker** and **Docker Compose** (for local Cardano devnet)
-3. **Node.js 18+** and **pnpm** (for TypeScript SDK)
+3. **Node.js 24.7+** and **pnpm** (for TypeScript SDK)
 
 ### Install Aiken
 
