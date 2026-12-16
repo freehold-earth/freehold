@@ -38,31 +38,41 @@ Three parts of the current design stand in the way:
 
    An operator or business publishes its suite 2 key in a `did:web` document instead. `did:peer` is meant for private relationships, and its specification says it is "not suitable for anywise use cases, which are usually public by intent". An operator with no domain can use it only where the end-user's agent is configured with the long form directly.
 
-4. **A root identity also commits to an update key from a different family.** The update key is SLH-DSA, whose security rests only on hash functions ([FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)). Its public half is in the identity's document, so it cannot be swapped later. These rules stop it from becoming an easier way in than the everyday key:
+4. **A `did:peer` root identity also commits to an update key from a different family.** The update key is SLH-DSA, whose security rests only on hash functions ([FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)). Its public half is in the document that the identifier is a hash of, so it cannot be swapped later. These rules stop it from becoming an easier way in than the everyday key:
 
    - It signs one structure only, a transition record that names the old identity and its replacement. Every verifier refuses it for anything else. It decrypts nothing.
-   - While the identity's suite is active or verify-only, a transition needs both signatures, from the everyday key and from the update key. Either key alone moves nothing.
-   - The update key is enough alone only where the verifier's own list has the everyday key's suite as refused. No message can change that list.
+   - Until the everyday key's suite is refused, the update key moves nothing alone. Point 7 gives the rule for each state.
+   - A verifier takes the suite's state from its own list. No message can change that list.
    - It never enters the vault, the agent's storage or a server. The agent creates it, hands it to the end-user once to keep offline, and erases its copy.
-   - If a verifier sees two transitions from one identity to different replacements, it accepts neither and reports the conflict.
+   - If a verifier sees two transitions from one identity to different replacements, it accepts neither and reports the conflict. The exception is a transition it accepted before the suite was refused, which stands.
 
-   Ephemeral identities do not have an update key.
+   Ephemeral identities do not have an update key. Neither does a root that is an external account (`did:plc` or `did:web`, [ADR-009](009-atproto-root-identity.md)), because whoever controls that account can already replace the key it publishes. Such a root changes suite by publishing a new key binding.
 
 5. **A suite has a signing state and an acceptance state.**
 
    | State | May sign | Existing signatures |
    |-------|----------|---------------------|
    | active | yes | accepted |
-   | verify-only | no | accepted if the record is shown to predate the cutoff |
+   | verify-only | only a transition signed with the update key as well (point 7) | accepted if the record is shown to predate the cutoff |
    | refused | no | not accepted |
 
-   The specification records each suite's state and its cutoff date. An end-user or operator can configure a stricter state than the specification, never a looser one. The existing "MUST NOT be produced or accepted" rule continues to apply to superseded structures.
+   The specification records each suite's state and its cutoff date. An end-user or operator can configure a stricter state than the specification, never a looser one.
+
+   A structure version that was replaced only to change suite follows its suite's state. The existing "MUST NOT be produced or accepted" rule still applies to a version that was replaced for any other reason, and to every entry that is retired today.
 
 6. **A record's own signature and timestamp do not prove its age.** Two things do. The first is the verifier's own storage, when the verifier received and kept the record before the cutoff. The second is a commitment on a public chain (#15). Each chain commitment keeps its inclusion proof, block height and block hash, so that it can be checked later against a checkpoint the verifier trusts.
 
-7. **An identity moves once.** After a verifier has accepted a transition from an identity, it refuses later suite 1 signatures from that identity, unless point 6 shows that they predate the transition.
+7. **An identity moves once, by a signed transition.** What a verifier needs depends on the state of the old identity's suite:
 
-8. **Verification ships before signing.** Every verifier accepts suite 2 before any component produces it. Suite 1 becomes verify-only once the end-user's agent, the operator's proxy and the identity package all sign with suite 2, or earlier if Ed25519 is shown to be weak.
+   | State of the old suite | Identity with an update key | Identity without one |
+   |------------------------|-----------------------------|----------------------|
+   | active | both signatures | everyday signature |
+   | verify-only | both signatures | everyday signature, and the transition is shown to predate the cutoff |
+   | refused | update signature | cannot move |
+
+   After a verifier has accepted a transition, it refuses later signatures from the old identity, whatever the suite, unless point 6 shows that they predate the transition.
+
+8. **Verification ships before signing.** Every verifier accepts suite 2 before any component produces it. Suite 1 becomes verify-only once the end-user's agent, the operator's proxy and the identity package all sign with suite 2, and a migration period announced in advance has passed. If Ed25519 is shown to be weak, the cutoff can come sooner.
 
 9. **Key exchange is paired from its first version.** Federation and any later key wrapping use HPKE with `MLKEM1024-P384`. No classical-only version is defined. Network links follow #188.
 
@@ -135,7 +145,7 @@ Rejected. No choice here depends on the date, and point 5 allows any date to be 
 - **Paired HPKE is still a draft.** The [IETF draft](https://datatracker.ietf.org/doc/draft-ietf-hpke-pq/) can still change its identifiers. Nothing in Freehold uses it yet.
 - **A stolen update key becomes dangerous once the everyday key's suite is refused.** A thief could then race the owner to move the identity. The conflict rule turns that into a blocked identity, not a stolen one, for any verifier that sees both. The defense is to move while both keys still count.
 - **A lost update key cannot be replaced.** The identity keeps working, but it cannot be moved, and its owner has to start a new one.
-- **Today's identities have no update key.** Their move to suite 2 is signed by Ed25519 alone, so it has to happen before Ed25519 is refused.
+- **Today's identities have no update key.** Their move to suite 2 is signed by Ed25519 alone, so it has to happen before suite 1 becomes verify-only. An identity that misses the cutoff has to start again, and an early cutoff makes that more likely.
 - **SLH-DSA support is uneven.** Node 24.8 and later has it built in. Go and Python would need a dependency to verify a transition record, and that choice is not made here.
 
 ## References
