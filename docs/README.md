@@ -42,6 +42,7 @@ Architecture Decision Records (ADRs) documenting key technical choices.
 | [008 - Positioning Relative to Midnight Nightframes and Passport](decisions/008-positioning-nightframes-passport.md) | Build on Passport/did:midnight; keep context store, S-PAL gate, community cloud, local-first inference; compute-locality as an S-PAL condition; rename to Freehold |
 | [007 - Cardano ↔ Midnight Interop Path](decisions/007-cardano-midnight-interop-path.md) | No bridge in v1; native cNIGHT observation and DUST designation, single-chain settlement |
 | [009 - An atproto Account as a Freehold Root Identity](decisions/009-atproto-root-identity.md) | did:plc / did:web roots bound to a locally held key via a published repository record; did:key stays the default |
+| [010 - Cryptographic Suites](decisions/010-cryptographic-suites.md) | Numbered suites; ML-DSA-87 paired with P-384 next; retired suites stay verifiable when a record's age is shown independently |
 
 ## Key Technical Sections
 
