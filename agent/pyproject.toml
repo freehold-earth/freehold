@@ -19,7 +19,7 @@ classifiers = [
 
 dependencies = [
     "pydantic>=2.14.4",
-    "fastapi>=0.165.2",
+    "fastapi>=0.168.1",
     "uvicorn>=0.56.0",
     "httpx2>=2.9.1",
     "freehold-preimage>=0.4.0,<0.5",
