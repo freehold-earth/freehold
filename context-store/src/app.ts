@@ -29,6 +29,9 @@ interface StoredEntry {
   version: number
 }
 
+/** What must be true of an entry for a write to it to go ahead. */
+type WriteCondition = { kind: "absent" } | { kind: "version"; version: number }
+
 /**
  * Per-user storage instance
  */
@@ -91,9 +94,20 @@ class UserStorage {
     return row || null
   }
 
-  put(key: string, encryptedData: string): StoredEntry {
+  /** Store an entry, or return null when `condition` does not hold for it. */
+  put(
+    key: string,
+    encryptedData: string,
+    condition?: WriteCondition,
+  ): StoredEntry | null {
     const now = new Date().toISOString()
     const existing = this.get(key)
+    if (condition?.kind === "absent" && existing) return null
+    if (
+      condition?.kind === "version" &&
+      existing?.version !== condition.version
+    )
+      return null
     const version = (existing?.version ?? 0) + 1
 
     this.db
@@ -296,6 +310,34 @@ async function parseBody(
   })
 }
 
+/**
+ * The condition a write carries in its headers, or undefined when it has none.
+ *
+ * `If-None-Match: *` asks that the entry not exist. `If-Match: "<version>"`
+ * asks that it be at that version: an entry's entity tag is its version.
+ */
+function writeCondition(req: IncomingMessage): WriteCondition | undefined {
+  const ifMatch = req.headers["if-match"]
+  const ifNoneMatch = req.headers["if-none-match"]
+  if (ifMatch !== undefined && ifNoneMatch !== undefined) {
+    throw new BadRequest("Send If-Match or If-None-Match, not both")
+  }
+  if (ifNoneMatch !== undefined) {
+    if (ifNoneMatch !== "*") {
+      throw new BadRequest("If-None-Match must be *")
+    }
+    return { kind: "absent" }
+  }
+  if (ifMatch !== undefined) {
+    const tag = /^"([1-9][0-9]{0,15})"$/.exec(ifMatch)
+    if (tag === null) {
+      throw new BadRequest('If-Match must be a version in quotes, e.g. "3"')
+    }
+    return { kind: "version", version: Number(tag[1]) }
+  }
+  return undefined
+}
+
 /** Bytes from a base64 field, refusing anything but canonical base64. */
 function base64Field(value: unknown, name: string): Uint8Array {
   if (typeof value !== "string") {
@@ -379,7 +421,8 @@ export function createApp(options: AppOptions): App {
     if (origin !== undefined && allowed) {
       cors["Access-Control-Allow-Origin"] = origin
       cors["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
-      cors["Access-Control-Allow-Headers"] = "Content-Type, X-User-ID"
+      cors["Access-Control-Allow-Headers"] =
+        "Content-Type, X-User-ID, If-Match, If-None-Match"
     }
 
     function sendJson(
@@ -472,7 +515,15 @@ export function createApp(options: AppOptions): App {
           sendError("Missing 'encrypted_data' field")
           return
         }
-        const result = store().put(key, body.encrypted_data)
+        const result = store().put(
+          key,
+          body.encrypted_data,
+          writeCondition(req),
+        )
+        if (result === null) {
+          sendError("The entry is not in the state the request required", 412)
+          return
+        }
         sendJson(result, 201)
         return
       }
