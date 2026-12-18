@@ -257,6 +257,70 @@ describe.skipIf(!hasTools())("the store over TLS", () => {
     expect(JSON.parse(listing.body).keys.sort()).toEqual(["a", "b"])
   })
 
+  it("writes an entry only while a condition on it holds", async () => {
+    const user = { "X-User-ID": "conditional" }
+    const put = (headers: Record<string, string>, data: string) =>
+      request(
+        "PUT",
+        "/entries/.vault%2Fheader",
+        { ...user, ...headers },
+        JSON.stringify({ encrypted_data: data }),
+      )
+    const stored = async () =>
+      JSON.parse(
+        (await request("GET", "/entries/.vault%2Fheader", user)).body,
+      ) as { encrypted_data: string; version: number }
+
+    const created = await put({ "If-None-Match": "*" }, "first")
+    expect(created.status).toBe(201)
+    const createdAgain = await put({ "If-None-Match": "*" }, "second")
+    expect(createdAgain.status).toBe(412)
+    expect(await stored()).toMatchObject({
+      encrypted_data: "first",
+      version: 1,
+    })
+
+    const stale = await put({ "If-Match": '"7"' }, "third")
+    expect(stale.status).toBe(412)
+    const current = await put({ "If-Match": '"1"' }, "third")
+    expect(current.status).toBe(201)
+    expect(await stored()).toMatchObject({
+      encrypted_data: "third",
+      version: 2,
+    })
+
+    const missing = await request(
+      "PUT",
+      "/entries/absent",
+      { ...user, "If-Match": '"1"' },
+      JSON.stringify({ encrypted_data: "x" }),
+    )
+    expect(missing.status).toBe(412)
+    const listing = await request("GET", "/entries", user)
+    expect(JSON.parse(listing.body).keys).toEqual([".vault/header"])
+
+    for (const bad of [
+      { "If-Match": "1" },
+      { "If-Match": "*" },
+      { "If-Match": '"one"' },
+      { "If-None-Match": '"1"' },
+      { "If-Match": '"1"', "If-None-Match": "*" },
+    ]) {
+      expect((await put(bad, "fourth")).status).toBe(400)
+    }
+    expect(await stored()).toMatchObject({
+      encrypted_data: "third",
+      version: 2,
+    })
+
+    const preflight = await request("OPTIONS", "/entries/a", {
+      Origin: ALLOWED,
+    })
+    expect(preflight.headers["access-control-allow-headers"]).toContain(
+      "If-Match, If-None-Match",
+    )
+  })
+
   it("never takes a wildcard, nor an origin that is not https://", () => {
     expect(() => createApp({ dataDir: tmpdir(), origins: ["*"] })).toThrow(
       /'\*'/,

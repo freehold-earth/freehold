@@ -4,16 +4,23 @@
  * Layer 1: Encrypted local-first data storage with CRDT sync
  */
 
-export type { DerivedKey, EncryptedData } from "./crypto/index.js"
+export type { EncryptedEntry, KdfSettings } from "./crypto/index.js"
 // Crypto utilities
 export {
   clearKey,
-  decrypt,
-  decryptWithPassword,
-  deriveKey,
-  encrypt,
-  encryptWithPassword,
-  generateKey,
+  createHeader,
+  DEFAULT_KDF,
+  decryptEntry,
+  deriveAuditKey,
+  deriveEntryKey,
+  encryptEntry,
+  generateVaultKey,
+  HEADER_KEY,
+  openHeader,
+  VaultError,
+  VaultFormatError,
+  VaultOldFormatError,
+  VaultOpenError,
 } from "./crypto/index.js"
 // Semantic search
 export type {

@@ -122,9 +122,16 @@ see Development Mode below):
 
 ```bash
 pnpm install
+(cd .. && make argon2-wasm)   # needs Go; see below
 (cd ../infra && ./scripts/certs.sh secrets context-store zkp agent llama-server cardano-api user-app business-app)
 pnpm dev
 ```
+
+The user app opens the vault with Argon2id, which browsers do not have built
+in, so it runs Go's implementation as WebAssembly. `make argon2-wasm` builds
+it into `apps/user-app/public/argon2/`, and needs the Go version in `go.mod`.
+The app's build, dev server and vault tests stop or skip without it. The
+Docker Compose build does this step itself.
 
 The apps depend on the workspace packages in this repository (for
 example `identity/`) through `workspace:*`, so nothing has to be
@@ -274,6 +281,14 @@ This deploys the S-PAL validator to the local Yaci Cardano devnet. Currently the
 > holds everything under `personal-context`, which no rule names, so the
 > agent reads nothing from it. Reset the vault from the user app's status
 > bar after upgrading; there is no migration.
+
+> **Breaking change (2026-12-18, #187).** The vault is encrypted in format
+> version 2: the password is stretched with Argon2id and opens a random
+> vault key kept in a header, where it used to derive a key for every entry
+> with PBKDF2. A vault created before this change cannot be read. The user
+> app says so on unlock and offers a reset; there is no migration. The
+> [encryption specification](../docs/architecture/encryption-spec.md) gives
+> the format.
 
 ### 1. Request a Service (User App)
 1. Open https://localhost:4501 and unlock the vault. The app also hands the

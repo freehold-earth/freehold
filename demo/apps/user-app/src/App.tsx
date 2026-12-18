@@ -4,8 +4,13 @@ import type {
   VerificationRequest,
   RootIdentity,
 } from "./types";
-import { createContextStore, type ContextStoreClient } from "./context-store";
+import {
+  createLockedContextStore,
+  openContextStore,
+  type ContextStoreClient,
+} from "./context-store";
 import { clearVault, loadProfile, saveProfile } from "./profile";
+import { unlockFailure } from "./unlockFailure";
 import { API_URL, apiErrorMessage } from "./api";
 import { AskBox } from "./AskBox";
 import {
@@ -44,9 +49,9 @@ type Tab = "services" | "requests" | "context" | "identity" | "policies";
 type AgentVaultStatus = "unknown" | "unlocked" | "locked" | "wrong-password" | "unavailable";
 
 /**
- * Hand the agent the vault secret so it can read the context store itself
- * when it generates a proof. The agent checks the password against a stored
- * entry before holding it, so a wrong one is refused rather than kept.
+ * Hand the agent the vault password so it can read the context store itself
+ * when it generates a proof. The agent opens the vault's header with it and
+ * keeps the keys, not the password, so a wrong one is refused.
  */
 async function unlockAgent(password: string): Promise<AgentVaultStatus> {
   try {
@@ -76,8 +81,8 @@ const AGENT_VAULT_DOT: Record<AgentVaultStatus, "green" | "yellow" | "red"> = {
 const AGENT_VAULT_HINT: Record<AgentVaultStatus, string> = {
   unknown: "The agent has not been given the vault password yet",
   unlocked: "The agent can read the context store to generate proofs",
-  locked: "The agent holds no vault password (restarted, or locked); unlock it to approve requests",
-  "wrong-password": "The agent refused the password: it does not open the stored entries",
+  locked: "The agent holds no vault keys (restarted, or locked); unlock it to approve requests",
+  "wrong-password": "The agent refused the password: it does not open the vault",
   unavailable: "The agent could not be reached, or could not reach the context store",
 };
 
@@ -167,8 +172,8 @@ function App() {
     setContextLoading(true);
 
     try {
-      // Create context store client with user's password
-      const store = createContextStore(DEMO_USER_ID, unlockPassword);
+      // Open the vault with the user's password, creating it on first use
+      const store = await openContextStore(DEMO_USER_ID, unlockPassword);
       contextStoreRef.current = store;
 
       // Try to load the existing profile, one entry per scope
@@ -235,25 +240,10 @@ function App() {
     } catch (err) {
       console.error("Failed to unlock:", err);
 
-      // Check if this is a decryption error (wrong password)
-      const isCryptoError = err instanceof Error && (
-        err.name === "OperationError" ||  // WebCrypto decryption failure
-        err.message.includes("operation failed") ||
-        err.message.includes("decrypt") ||
-        err.message.includes("tag doesn't match")  // GCM auth tag mismatch
-      );
-
-      if (isCryptoError) {
-        setUnlockError("Wrong password - decryption failed");
-        setShowResetOption(true);
-        // Don't auto-unlock on wrong password - user needs to fix it
-      } else if (err instanceof Error && err.message.includes("fetch")) {
-        // Network error - context store not reachable
-        setUnlockError("Context store unavailable - continuing with local storage");
-        setContextStoreStatus("error");
-        setIsUnlocked(true);
-      } else {
-        setUnlockError(err instanceof Error ? err.message : "Unknown error");
+      const failure = unlockFailure(err);
+      setUnlockError(failure.message);
+      setShowResetOption(failure.offerReset);
+      if (failure.continueOffline) {
         setContextStoreStatus("error");
         setIsUnlocked(true);
       }
@@ -263,11 +253,11 @@ function App() {
   };
 
   // Reset vault - clear all encrypted data and start fresh. Deleting needs
-  // no password, so a client with an empty one serves; nothing is decrypted.
+  // no key, so a locked client serves; nothing is decrypted.
   const handleResetVault = async () => {
     setContextLoading(true);
     try {
-      const store = createContextStore(DEMO_USER_ID, "");
+      const store = createLockedContextStore(DEMO_USER_ID);
       await clearVault(store); // every key, whatever its name; a policy must not outlive its owner
       setAuthorizations([]);
       setPolicies([]);
@@ -862,7 +852,7 @@ function RequestsTab({
   onApprove: (id: string) => void;
   onDeny: (id: string) => void;
   loading: boolean;
-  /** The agent holds the vault password, so an approval can read the data it proves. */
+  /** The agent holds the vault keys, so an approval can read the data it proves. */
   canApprove: boolean;
 }) {
   const pendingVerifications = verificationRequests.filter(
@@ -1081,7 +1071,7 @@ function ContextTab({
   onUpdate: (ctx: PersonalContext) => void;
   storeStatus: "unknown" | "connected" | "error";
   policies: StoredPolicy[];
-  /** The agent holds the vault password, so it can read what an ask is about. */
+  /** The agent holds the vault keys, so it can read what an ask is about. */
   canAsk: boolean;
 }) {
   const [saving, setSaving] = useState(false);

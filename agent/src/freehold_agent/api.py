@@ -266,11 +266,11 @@ def create_app(
 
     @app.post("/unlock", status_code=204)
     async def unlock(payload: UnlockRequest, request: Request) -> None:
-        """Hold the user's vault secret so approvals can read their context.
+        """Hold the user's vault keys so approvals can read their context.
 
-        The password is checked against a stored entry before it is held:
-        a wrong one is 401, a store that cannot be reached is 503, a lock
-        that arrives during the check is 409.
+        The password must open the vault's header: a wrong one is 401, a
+        store that cannot be reached or holds no vault is 503, a lock that
+        arrives during the check is 409.
         """
         refuse_foreign_origin(request)
         try:

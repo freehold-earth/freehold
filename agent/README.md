@@ -49,7 +49,7 @@ from freehold_agent import Agent, AgentConfig
 # The settings above, read from the environment; Agent() alone uses the
 # built-in defaults and reads nothing. Inside the API the agent shares the
 # client POST /unlock opens; on its own it builds one, and unlock() hands it
-# the vault password, which it checks against a stored entry and then holds.
+# the vault password, which opens the vault header; it holds the keys, not the password.
 agent = Agent(AgentConfig.from_env())
 await agent.initialize()
 await agent.unlock("demo-user", vault_password)
@@ -149,8 +149,8 @@ is 16 random bytes minted for that one call. The commitment identifies,
 without reproducing it, the exact prompt of an ask or the description a
 request context was proposed from: an HMAC-SHA256 under a key made for that
 one request, `HMAC-SHA256(audit key, "spal/receipt/v1" || 0x00 || operator DID
-|| 0x00 || nonce)`, where the audit key is derived from the vault secret by
-the vault's own slow derivation and the operator DID is empty when the
+|| 0x00 || nonce)`, where the audit key is derived from the vault key, which only
+the vault password opens, and the operator DID is empty when the
 configuration names none. So only the end-user can verify what was sent, a copy
 of the log alone can neither be brute-forced back to a field value nor used to
 test password guesses cheaply, and the end-user can open one request to a third
@@ -301,24 +301,24 @@ README says which certificates they need.
 ## Reading the context store
 
 The context store is zero-knowledge: it holds entries the user's apps
-encrypted with the user's password (AES-256-GCM under a PBKDF2 key, the
-format in `context-store/src/crypto`), and the store itself never sees that
-password. The agent decrypts entries itself, and holds no key until the user
-gives it the password:
+encrypted under a vault key that only the user's password opens (the format
+in [`docs/architecture/encryption-spec.md`](../docs/architecture/encryption-spec.md)),
+and the store itself never sees that password. The agent decrypts entries
+itself, and holds no key until the user gives it the password:
 
 ```bash
 curl --cacert certs/ca.crt -X POST https://localhost:8082/unlock \
   -H 'Content-Type: application/json' \
-  -d '{"user_id": "demo-user", "password": "..."}'   # 204; 401 if wrong; 503 if the store is down
+  -d '{"user_id": "demo-user", "password": "..."}'   # 204; 401 if wrong; 503 if the store is down or holds no vault
 curl --cacert certs/ca.crt -X POST https://localhost:8082/lock                      # forget it again
 curl --cacert certs/ca.crt https://localhost:8082/health                            # {"vault": "locked" | "unlocked", ...}
 ```
 
-The password is checked against a stored entry before it is held, and is
-held in memory only, for the process; a failed attempt makes the next one
-wait (0.5 s doubling to 8 s). The password is accepted if it opens any
-vault-format entry; a listing skips an entry it does not open, with a
-warning, so one stray entry neither locks the user out nor blocks a
+The password must open the vault's header. The agent then holds the keys
+derived from it, in memory only, and not the password; a failed attempt makes
+the next one wait (0.5 s doubling to 8 s). A user whose vault has not been
+created yet cannot be unlocked: an app creates the vault. A listing skips an
+entry it does not open, with a warning, so one stray entry does not block a
 listing, while a one-key read of such an entry is an error, since it is
 the whole read. `/unlock` and `/lock` refuse a browser origin outside
 `FREEHOLD_CORS_ORIGINS` outright (403), since CORS alone would still let the

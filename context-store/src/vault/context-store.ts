@@ -13,7 +13,6 @@ export class ContextStore {
     this.config = {
       encryption: {
         algorithm: "aes-256-gcm",
-        kdf: "argon2id",
         ...config.encryption,
       },
       ...config,

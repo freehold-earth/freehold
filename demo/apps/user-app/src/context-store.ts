@@ -1,16 +1,12 @@
 /**
  * Context Store Client with Client-Side Encryption
  *
- * All encryption/decryption happens in the browser using WebCrypto.
+ * All encryption/decryption happens in the browser.
  * The server only sees encrypted blobs - zero knowledge of plaintext.
  */
 
-import {
-  encryptWithPassword,
-  decryptWithPassword,
-  serializeEncrypted,
-  deserializeEncrypted,
-} from "./crypto";
+import { argon2idInWorker, type Argon2id } from "./argon2";
+import { HEADER_KEY, createVault, decryptEntry, encryptEntry, openVault } from "./crypto";
 
 const CONTEXT_STORE_URL = import.meta.env.VITE_CONTEXT_STORE_URL || "https://localhost:8081";
 
@@ -30,22 +26,55 @@ export interface ContextEntry<T> {
   version: number;
 }
 
+/** The store answered a request with an error status. */
+export class StoreHttpError extends Error {
+  override name = "StoreHttpError";
+
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+/** The store gave no answer: it is down, or the network is. */
+export class StoreUnreachableError extends Error {
+  override name = "StoreUnreachableError";
+}
+
+/** Send a request to the store; no answer at all is a StoreUnreachableError. */
+async function request(path: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(`${CONTEXT_STORE_URL}${path}`, init);
+  } catch (cause) {
+    throw new StoreUnreachableError("The context store could not be reached", { cause });
+  }
+}
+
 export class ContextStoreClient {
   private userId: string;
-  private password: string;
+  private entryKey: CryptoKey | null;
 
   /**
    * Create a context store client
    * @param userId - Identifies the user/device
-   * @param password - Used for client-side encryption (never sent to server)
+   * @param entryKey - The vault's entry key, or null for a client that only lists and deletes
    */
-  constructor(userId: string, password: string) {
+  constructor(userId: string, entryKey: CryptoKey | null) {
     this.userId = userId;
-    this.password = password;
+    this.entryKey = entryKey;
+  }
+
+  private key(): CryptoKey {
+    if (this.entryKey === null) {
+      throw new Error("The vault is locked");
+    }
+    return this.entryKey;
   }
 
   private async fetch<T>(path: string, options?: RequestInit): Promise<T> {
-    const res = await fetch(`${CONTEXT_STORE_URL}${path}`, {
+    const res = await request(path, {
       ...options,
       headers: {
         "Content-Type": "application/json",
@@ -56,7 +85,7 @@ export class ContextStoreClient {
 
     if (!res.ok) {
       const error = await res.json().catch(() => ({ error: "Unknown error" }));
-      throw new Error(error.error || `HTTP ${res.status}`);
+      throw new StoreHttpError(error.error || `HTTP ${res.status}`, res.status);
     }
 
     return res.json();
@@ -78,8 +107,7 @@ export class ContextStoreClient {
       const entry = await this.fetch<StoredEntry>(`/entries/${encodeURIComponent(key)}`);
 
       // Decrypt client-side
-      const encrypted = deserializeEncrypted(entry.encrypted_data);
-      const plaintext = await decryptWithPassword(encrypted, this.password);
+      const plaintext = await decryptEntry(entry.encrypted_data, this.key(), key);
       const data = JSON.parse(plaintext) as T;
 
       return {
@@ -91,7 +119,7 @@ export class ContextStoreClient {
       };
     } catch (e) {
       // Handle 404 - entry doesn't exist yet
-      if (e instanceof Error && (e.message.includes("404") || e.message.toLowerCase().includes("not found"))) {
+      if (e instanceof StoreHttpError && e.status === 404) {
         return null;
       }
       throw e;
@@ -104,8 +132,7 @@ export class ContextStoreClient {
   async put<T>(key: string, data: T): Promise<ContextEntry<T>> {
     // Encrypt client-side before sending
     const plaintext = JSON.stringify(data);
-    const encrypted = await encryptWithPassword(plaintext, this.password);
-    const encryptedData = serializeEncrypted(encrypted);
+    const encryptedData = await encryptEntry(plaintext, this.key(), key);
 
     const entry = await this.fetch<StoredEntry>(`/entries/${encodeURIComponent(key)}`, {
       method: "PUT",
@@ -162,9 +189,58 @@ export class ContextStoreClient {
 }
 
 /**
- * Create a context store client
- * The password is used for client-side encryption only - never sent to server
+ * A client that can list and delete entries but holds no key, for a vault
+ * that is being cleared.
  */
-export function createContextStore(userId: string, password: string): ContextStoreClient {
-  return new ContextStoreClient(userId, password);
+export function createLockedContextStore(userId: string): ContextStoreClient {
+  return new ContextStoreClient(userId, null);
+}
+
+/** The stored vault header and its version, or null when the user has no vault. */
+async function storedHeader(
+  userId: string,
+): Promise<{ header: string; version: number } | null> {
+  const res = await request(`/entries/${encodeURIComponent(HEADER_KEY)}`, {
+    headers: { "X-User-ID": userId },
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new StoreHttpError(`HTTP ${res.status}`, res.status);
+  const entry = (await res.json()) as StoredEntry;
+  return { header: entry.encrypted_data, version: entry.version };
+}
+
+/**
+ * Open the user's vault with `password`, creating it when the store has none.
+ * The password is used here only - it is never sent to the store.
+ *
+ * @throws VaultOpenError when the vault exists and the password is wrong.
+ */
+export async function openContextStore(
+  userId: string,
+  password: string,
+  argon2id: Argon2id = argon2idInWorker,
+): Promise<ContextStoreClient> {
+  const existing = await storedHeader(userId);
+  if (existing !== null) {
+    return new ContextStoreClient(userId, await openVault(existing.header, password, argon2id));
+  }
+  const { header, entryKey } = await createVault(password, argon2id);
+  const res = await request(`/entries/${encodeURIComponent(HEADER_KEY)}`, {
+    method: "PUT",
+    // The write succeeds only if no header exists, so a vault is never replaced.
+    headers: { "Content-Type": "application/json", "X-User-ID": userId, "If-None-Match": "*" },
+    body: JSON.stringify({ encrypted_data: header }),
+  });
+  if (res.ok) {
+    return new ContextStoreClient(userId, entryKey);
+  }
+  if (res.status !== 412) {
+    throw new StoreHttpError(`HTTP ${res.status}`, res.status);
+  }
+  // Another device created the vault first; open that one.
+  const created = await storedHeader(userId);
+  if (created === null) {
+    throw new Error("The vault header could not be stored");
+  }
+  return new ContextStoreClient(userId, await openVault(created.header, password, argon2id));
 }

@@ -14,8 +14,6 @@ export interface ContextStoreConfig {
 export interface EncryptionConfig {
   /** Encryption algorithm (default: aes-256-gcm) */
   algorithm?: "aes-256-gcm"
-  /** Key derivation function */
-  kdf?: "argon2id" | "pbkdf2"
 }
 
 export interface VaultConfig {

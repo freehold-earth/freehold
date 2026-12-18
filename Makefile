@@ -30,6 +30,7 @@ help:
 	@echo "  make build   Build bin/freehold"
 	@echo "  make lint    Run golangci-lint (applies fixes, see .golangci.yml)"
 	@echo "  make test    Run the Go tests with the race detector"
+	@echo "  make argon2-wasm   Build Argon2id as WebAssembly for the demo user app"
 	@echo ""
 	@echo "The TypeScript, Python and Aiken parts build from their own directories."
 
@@ -37,6 +38,15 @@ help:
 build:
 	@echo "building (version: $(VERSION), commit: $(COMMIT))..."
 	@go build $(BUILDFLAGS) -ldflags="$(LDFLAGS)" -o bin/freehold ./cmd/freehold
+
+# Browsers have no Argon2id, so the demo user app runs Go's as WebAssembly.
+# wasm_exec.js is the loader that ships with the Go release that built it.
+ARGON2_WASM_DIR := demo/apps/user-app/public/argon2
+
+.PHONY: argon2-wasm
+argon2-wasm:
+	@GOOS=js GOARCH=wasm go build $(BUILDFLAGS) -ldflags="-s -w" -o $(ARGON2_WASM_DIR)/argon2.wasm ./cmd/argon2-wasm
+	@cp "$$(go env GOROOT)/lib/wasm/wasm_exec.js" $(ARGON2_WASM_DIR)/wasm_exec.js
 
 .PHONY: lint
 lint:

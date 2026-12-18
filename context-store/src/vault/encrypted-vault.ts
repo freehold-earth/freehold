@@ -7,10 +7,12 @@
 
 import {
   clearKey,
-  decrypt,
-  deriveKey,
-  encrypt,
-  generateKey,
+  createHeader,
+  decryptEntry,
+  deriveEntryKey,
+  encryptEntry,
+  generateVaultKey,
+  openHeader,
 } from "../crypto/index.js"
 import { SQLiteStorage, type StoredEntry } from "../storage/sqlite.js"
 import type { StorageConfig, VaultConfig, VaultData } from "./types.js"
@@ -21,6 +23,8 @@ import type { StorageConfig, VaultConfig, VaultData } from "./types.js"
 interface StorageBackend {
   get(key: string): StoredEntry | undefined
   put(key: string, entry: StoredEntry): void
+  getHeader(): string | undefined
+  createHeader(header: string): boolean
   delete(key: string): boolean
   keys(): string[]
   has(key: string): boolean
@@ -35,6 +39,17 @@ interface StorageBackend {
  */
 class MemoryStorage implements StorageBackend {
   private data: Map<string, StoredEntry> = new Map()
+  private header: string | undefined
+
+  getHeader(): string | undefined {
+    return this.header
+  }
+
+  createHeader(header: string): boolean {
+    if (this.header !== undefined) return false
+    this.header = header
+    return true
+  }
 
   get(key: string): StoredEntry | undefined {
     return this.data.get(key)
@@ -82,7 +97,7 @@ class MemoryStorage implements StorageBackend {
 export class EncryptedVault {
   private config: VaultConfig
   private storage: StorageBackend
-  private encryptionKey: Buffer | null = null
+  private entryKey: Buffer | null = null
   private initialized = false
 
   constructor(config: VaultConfig) {
@@ -111,27 +126,47 @@ export class EncryptedVault {
    * Initialize the vault with a random key
    */
   async initialize(): Promise<void> {
-    this.encryptionKey = generateKey()
-    this.initialized = true
+    this.useVaultKey(generateVaultKey())
   }
 
   /**
-   * Initialize the vault with a password-derived key
+   * Open the vault with its password, creating it when it has no header yet.
+   *
+   * @throws VaultOpenError when the vault exists and the password is wrong.
    */
   async initializeWithPassword(password: string): Promise<void> {
-    const { key } = deriveKey(password)
-    this.encryptionKey = key
-    this.initialized = true
+    const existing = this.storage.getHeader()
+    if (existing !== undefined) {
+      this.useVaultKey(await openHeader(existing, password))
+      return
+    }
+    const { header, vaultKey } = await createHeader(password)
+    if (this.storage.createHeader(header)) {
+      this.useVaultKey(vaultKey)
+      return
+    }
+    // Another opener created the vault while this one derived its key.
+    clearKey(vaultKey)
+    const created = this.storage.getHeader()
+    if (created === undefined) {
+      throw new Error("The vault header could not be stored")
+    }
+    this.useVaultKey(await openHeader(created, password))
   }
 
   /**
-   * Initialize the vault with an existing key
+   * Initialize the vault with an existing vault key
    */
   async initializeWithKey(key: Buffer): Promise<void> {
     if (key.length !== 32) {
       throw new Error("Key must be 32 bytes (256 bits)")
     }
-    this.encryptionKey = Buffer.from(key) // Copy to avoid external mutation
+    this.useVaultKey(Buffer.from(key)) // Copy to avoid external mutation
+  }
+
+  private useVaultKey(vaultKey: Buffer): void {
+    this.entryKey = deriveEntryKey(vaultKey)
+    clearKey(vaultKey)
     this.initialized = true
   }
 
@@ -146,7 +181,7 @@ export class EncryptedVault {
 
     // Serialize and encrypt the data
     const plaintext = JSON.stringify(value)
-    const encrypted = encrypt(plaintext, this.encryptionKey!)
+    const encrypted = encryptEntry(plaintext, this.entryKey!, key)
 
     const entry: StoredEntry = {
       encrypted,
@@ -178,7 +213,7 @@ export class EncryptedVault {
     }
 
     // Decrypt and deserialize
-    const plaintext = decrypt(entry.encrypted, this.encryptionKey!)
+    const plaintext = decryptEntry(entry.encrypted, this.entryKey!, key)
     const data = JSON.parse(plaintext) as T
 
     return {
@@ -242,16 +277,16 @@ export class EncryptedVault {
    */
   async destroy(): Promise<void> {
     // Securely clear the encryption key from memory
-    if (this.encryptionKey) {
-      clearKey(this.encryptionKey)
-      this.encryptionKey = null
+    if (this.entryKey) {
+      clearKey(this.entryKey)
+      this.entryKey = null
     }
     this.storage.close()
     this.initialized = false
   }
 
   private ensureInitialized(): void {
-    if (!this.initialized || !this.encryptionKey) {
+    if (!this.initialized || !this.entryKey) {
       throw new Error("Vault not initialized. Call initialize() first.")
     }
   }

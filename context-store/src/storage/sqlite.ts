@@ -6,13 +6,34 @@
  */
 
 import Database from "better-sqlite3"
-import type { EncryptedData } from "../crypto/index.js"
+import type { EncryptedEntry } from "../crypto/index.js"
 
 export interface StoredEntry {
-  encrypted: EncryptedData
+  encrypted: EncryptedEntry
   createdAt: string
   updatedAt: string
   version: number
+}
+
+/**
+ * The stored entry of a row.
+ *
+ * NOTE: A row written before the format column existed has no version, and is
+ * returned without one so that decryption names it as the old format.
+ */
+function encryptedOf(row: {
+  format: number | null
+  ciphertext: string
+  iv: string
+  auth_tag: string
+}): EncryptedEntry {
+  const fields = {
+    iv: row.iv,
+    ciphertext: row.ciphertext,
+    authTag: row.auth_tag,
+  }
+  if (row.format === null) return fields as EncryptedEntry
+  return { v: row.format as EncryptedEntry["v"], ...fields }
 }
 
 export interface SQLiteStorageOptions {
@@ -61,18 +82,29 @@ export class SQLiteStorage {
       );
 
       CREATE INDEX IF NOT EXISTS idx_vault_name ON vault_entries(vault_name);
+
+      CREATE TABLE IF NOT EXISTS vault_headers (
+        vault_name TEXT PRIMARY KEY,
+        header TEXT NOT NULL
+      );
     `)
+    const columns = this.db.pragma("table_info(vault_entries)") as {
+      name: string
+    }[]
+    if (!columns.some((column) => column.name === "format")) {
+      this.db.exec("ALTER TABLE vault_entries ADD COLUMN format INTEGER")
+    }
 
     // Prepare statements for better performance
     this.stmts = {
       get: this.db.prepare(`
-        SELECT ciphertext, iv, auth_tag, salt, created_at, updated_at, version
+        SELECT format, ciphertext, iv, auth_tag, created_at, updated_at, version
         FROM vault_entries
         WHERE vault_name = ? AND entry_key = ?
       `),
       put: this.db.prepare(`
         INSERT OR REPLACE INTO vault_entries
-        (vault_name, entry_key, ciphertext, iv, auth_tag, salt, created_at, updated_at, version)
+        (vault_name, entry_key, format, ciphertext, iv, auth_tag, created_at, updated_at, version)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `),
       delete: this.db.prepare(`
@@ -86,7 +118,7 @@ export class SQLiteStorage {
         SELECT 1 FROM vault_entries WHERE vault_name = ? AND entry_key = ? LIMIT 1
       `),
       all: this.db.prepare(`
-        SELECT entry_key, ciphertext, iv, auth_tag, salt, created_at, updated_at, version
+        SELECT entry_key, format, ciphertext, iv, auth_tag, created_at, updated_at, version
         FROM vault_entries
         WHERE vault_name = ?
       `),
@@ -105,7 +137,7 @@ export class SQLiteStorage {
           ciphertext: string
           iv: string
           auth_tag: string
-          salt: string | null
+          format: number | null
           created_at: string
           updated_at: string
           version: number
@@ -117,12 +149,7 @@ export class SQLiteStorage {
     }
 
     return {
-      encrypted: {
-        ciphertext: row.ciphertext,
-        iv: row.iv,
-        authTag: row.auth_tag,
-        salt: row.salt ?? undefined,
-      },
+      encrypted: encryptedOf(row),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       version: row.version,
@@ -136,10 +163,10 @@ export class SQLiteStorage {
     this.stmts.put.run(
       this.vaultName,
       key,
+      entry.encrypted.v,
       entry.encrypted.ciphertext,
       entry.encrypted.iv,
       entry.encrypted.authTag,
-      entry.encrypted.salt ?? null,
       entry.createdAt,
       entry.updatedAt,
       entry.version,
@@ -149,6 +176,24 @@ export class SQLiteStorage {
   /**
    * Delete an entry
    */
+  /** The vault's header, if it has one. */
+  getHeader(): string | undefined {
+    const row = this.db
+      .prepare("SELECT header FROM vault_headers WHERE vault_name = ?")
+      .get(this.vaultName) as { header: string } | undefined
+    return row?.header
+  }
+
+  /** Store the vault's header, or return false when it already has one. */
+  createHeader(header: string): boolean {
+    const result = this.db
+      .prepare(
+        "INSERT OR IGNORE INTO vault_headers (vault_name, header) VALUES (?, ?)",
+      )
+      .run(this.vaultName, header)
+    return result.changes > 0
+  }
+
   delete(key: string): boolean {
     const result = this.stmts.delete.run(this.vaultName, key)
     return result.changes > 0
@@ -178,7 +223,7 @@ export class SQLiteStorage {
       ciphertext: string
       iv: string
       auth_tag: string
-      salt: string | null
+      format: number | null
       created_at: string
       updated_at: string
       version: number
@@ -187,12 +232,7 @@ export class SQLiteStorage {
     const result: Record<string, StoredEntry> = {}
     for (const row of rows) {
       result[row.entry_key] = {
-        encrypted: {
-          ciphertext: row.ciphertext,
-          iv: row.iv,
-          authTag: row.auth_tag,
-          salt: row.salt ?? undefined,
-        },
+        encrypted: encryptedOf(row),
         createdAt: row.created_at,
         updatedAt: row.updated_at,
         version: row.version,

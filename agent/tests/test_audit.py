@@ -9,7 +9,6 @@ import json
 import os
 import stat
 from datetime import UTC, datetime, timedelta
-from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
@@ -32,12 +31,12 @@ from freehold_agent.errors import AuditUnavailable, ReceiptInvalid, ReceiptRefus
 from freehold_agent.models.backend import StructuredResponse
 from freehold_agent.receipt import AwaitedReceipt, Receipt, RequestLabel, request_key
 from freehold_agent.spal import Conditions, CustodyPolicy
-from freehold_agent.vault import derive_key
+from freehold_agent.vault import derive_audit_key
 from tests.fakes import SEED_KEY, SEED_POLICY, SEED_ROOT_IDENTITY, FakeVault
 from tests.test_agent import FakeBackend
 from tests.test_api_unlock import _client as _vault_client
 from tests.test_attestation import did_key
-from tests.test_context import PASSWORD, USER, FakeStore
+from tests.test_context import PASSWORD, USER, FakeStore, vault_for
 
 KEY = b"k" * 32
 PROMPT = "Context:\n- birthDate: 1990-05-15\n\nQuestion: how old am I?\nAnswer:"
@@ -457,41 +456,17 @@ async def test_the_default_log_is_a_file_in_the_working_directory(tmp_path: Path
     assert (tmp_path / "freehold-audit.jsonl").exists()
 
 
-# --- The end-user's audit key costs a password guess what the vault itself costs ---
+# --- The end-user's audit key comes from the vault key ---
 
 
-async def test_the_audit_key_is_the_vaults_slow_derivation_with_a_per_holder_salt() -> None:
-    """A fast HMAC of the password would let a copy of the log test password guesses cheaply."""
+async def test_the_audit_key_is_derived_from_the_vault_key_and_held_while_unlocked() -> None:
+    """A key derived from the password alone would let a copy of the log test guesses cheaply."""
     client = _vault_client(FakeStore({"root-identity": SEED_ROOT_IDENTITY}))
     assert await client.audit_key() is None
     await client.unlock(USER, PASSWORD)
-    salt = sha256(b"freehold-audit:" + USER.encode()).digest()
-    assert await client.audit_key() == derive_key(PASSWORD, salt)
-    assert await client.audit_key() == await client.audit_key()
+    assert await client.audit_key() == derive_audit_key(vault_for(PASSWORD)[1])
     client.lock()
     assert await client.audit_key() is None
-
-
-async def test_the_audit_key_is_derived_on_first_use_not_at_unlock(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A deployment that keeps no record never pays for a key nobody reads."""
-    import freehold_agent.context as context_module
-
-    calls: list[str] = []
-    real = context_module.derive_key
-
-    def counting(password: str, salt: bytes) -> bytes:
-        calls.append(password)
-        return real(password, salt)
-
-    monkeypatch.setattr(context_module, "derive_key", counting)
-    client = _vault_client(FakeStore({"root-identity": SEED_ROOT_IDENTITY}))
-    await client.unlock(USER, PASSWORD)
-    assert calls == []
-    await client.audit_key()
-    await client.audit_key()
-    assert calls == [PASSWORD]
 
 
 async def test_the_session_changes_on_every_lock_and_unlock() -> None:
@@ -503,23 +478,6 @@ async def test_the_session_changes_on_every_lock_and_unlock() -> None:
     third = client.session
     await client.unlock(USER, PASSWORD)
     assert first != second != third != client.session
-
-
-async def test_a_lock_during_key_derivation_leaves_no_key(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A key derived from a password the client has since forgotten is never kept."""
-    import freehold_agent.context as context_module
-
-    client = _vault_client(FakeStore({"root-identity": SEED_ROOT_IDENTITY}))
-    await client.unlock(USER, PASSWORD)
-    real = context_module.derive_key
-
-    def lock_midway(password: str, salt: bytes) -> bytes:
-        client.lock()
-        return real(password, salt)
-
-    monkeypatch.setattr(context_module, "derive_key", lock_midway)
-    assert await client.audit_key() is None
-    assert client.user_id is None
 
 
 # --- CodeRabbit's round ---
@@ -591,38 +549,6 @@ async def test_with_the_log_off_nothing_claims_the_vault_is_locked(
     with caplog.at_level(logging.INFO, logger="freehold_agent.agent"):
         await _agent(None, FakeBackend()).ask("how old am I?", "age-verification", "personal/age")
     assert "locked" not in caplog.text
-
-
-async def test_another_holders_unlock_during_derivation_does_not_cache_the_first_holders_key(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Same password, different end-user: the salt differs, so the key in flight is not theirs."""
-    import freehold_agent.context as context_module
-
-    store = FakeStore({"root-identity": SEED_ROOT_IDENTITY})
-    client = _vault_client(store)
-    await client.unlock(USER, PASSWORD)
-    real = context_module.derive_key
-    switched: list[str] = []
-
-    def switch_holder_midway(password: str, salt: bytes) -> bytes:
-        if not switched:
-            switched.append("other")
-            # The other end-user has no entries to check against, so any password unlocks.
-            import asyncio
-
-            asyncio.run_coroutine_threadsafe(client.unlock("other-holder", PASSWORD), loop).result()
-        return real(password, salt)
-
-    import asyncio
-
-    loop = asyncio.get_running_loop()
-    monkeypatch.setattr(context_module, "derive_key", switch_holder_midway)
-    first = await client.audit_key()
-    assert client.user_id == "other-holder"
-    expected = real(PASSWORD, sha256(b"freehold-audit:" + b"other-holder").digest())
-    assert first in (None, expected)
-    assert await client.audit_key() == expected
 
 
 # --- The receipt beside the call ---

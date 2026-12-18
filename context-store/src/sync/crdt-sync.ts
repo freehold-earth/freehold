@@ -8,7 +8,7 @@
  */
 
 import * as Y from "yjs"
-import type { EncryptedData } from "../crypto/index.js"
+import type { EncryptedEntry } from "../crypto/index.js"
 import type { SyncConfig } from "../vault/types.js"
 
 export type SyncStatus =
@@ -27,7 +27,7 @@ export interface SyncEvent {
 }
 
 export interface SyncedEntry {
-  encrypted: EncryptedData
+  encrypted: EncryptedEntry
   createdAt: string
   updatedAt: string
   version: number
