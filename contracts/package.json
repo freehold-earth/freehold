@@ -33,14 +33,14 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
-    "@types/node": "^22.0.0",
+    "@types/node": "^24.0.0",
     "tsup": "^9.0.0",
     "tsx": "^4.19.0",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=24.7.0"
   },
   "license": "Apache-2.0",
   "repository": {
