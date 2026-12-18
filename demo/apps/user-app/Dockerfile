@@ -1,4 +1,12 @@
 # Build context is the repository root: docker build -f demo/apps/user-app/Dockerfile .
+
+# Argon2id as WebAssembly, which the page runs to open the vault.
+FROM golang:1.27.4-bookworm AS argon2
+WORKDIR /src
+COPY go.mod go.sum Makefile ./
+COPY cmd/argon2-wasm cmd/argon2-wasm
+RUN mkdir -p demo/apps/user-app/public/argon2 && make argon2-wasm
+
 FROM node:24-alpine AS builder
 ARG VITE_API_URL=https://localhost:8082
 ARG VITE_CONTEXT_STORE_URL=https://localhost:8081
@@ -12,6 +20,7 @@ COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
 RUN pnpm fetch --ignore-scripts
 COPY . .
 RUN pnpm install --offline --frozen-lockfile --ignore-scripts
+COPY --from=argon2 /src/demo/apps/user-app/public/argon2/ demo/apps/user-app/public/argon2/
 RUN pnpm --filter user-app... build
 
 FROM nginx:1.31-alpine

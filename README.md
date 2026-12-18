@@ -19,6 +19,7 @@ Personal Context Infrastructure: a layered architecture for data sovereignty. Yo
 
 ```bash
 pnpm install              # all TypeScript packages
+make argon2-wasm          # Argon2id as WebAssembly, for the demo user app's tests and build
 uv sync --all-packages    # both Python packages
 pnpm test                 # TypeScript test suites
 (cd agent && uv run pytest) && (cd spec && uv run pytest)
