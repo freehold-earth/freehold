@@ -29,3 +29,7 @@ audit.jsonl
 bin/
 go.work
 go.work.sum
+
+# Built by `make argon2-wasm`
+demo/apps/user-app/public/argon2/argon2.wasm
+demo/apps/user-app/public/argon2/wasm_exec.js
