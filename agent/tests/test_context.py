@@ -1,6 +1,7 @@
 """ContextClient against a fake store that serves the real wire format."""
 
 import json
+from functools import cache
 
 import httpx2
 import pytest
@@ -9,25 +10,39 @@ from freehold_agent.config import ContextConfig
 from freehold_agent.context import ContextClient
 from freehold_agent.errors import ContextKeyInvalid, ContextLocked, ContextUnavailable
 from freehold_agent.scope import in_scope
-from freehold_agent.vault import encrypt_entry
+from freehold_agent.vault import (
+    HEADER_KEY,
+    create_header,
+    derive_entry_key,
+    encrypt_entry,
+)
 
 PASSWORD = "demo-password"  # pragma: allowlist secret
 USER = "demo-user"
 
 
+@cache
+def vault_for(password: str) -> tuple[str, bytes]:
+    """One vault per password, as its header and vault key, made once for the whole run."""
+    return create_header(password)
+
+
 class FakeStore:
-    """The context store's read surface: GET /entries and GET /entries/{key}."""
+    """The context store's read surface, holding a vault created under ``password``."""
 
     def __init__(self, entries: dict[str, object] | None = None, password: str = PASSWORD) -> None:
         self.entries: dict[str, str] = {}
         self.requests: list[httpx2.Request] = []
         self.unreachable = False
         self.only_user: str | None = None  # when set, other users see an empty store.
+        self.entries[HEADER_KEY] = vault_for(password)[0]
         for key, value in (entries or {}).items():
             self.put(key, value, password)
 
     def put(self, key: str, value: object, password: str = PASSWORD) -> None:
-        self.entries[key] = encrypt_entry(json.dumps(value), password)
+        """Store ``value`` under ``key``, encrypted for the vault created under ``password``."""
+        entry_key = derive_entry_key(vault_for(password)[1])
+        self.entries[key] = encrypt_entry(json.dumps(value), entry_key, key)
 
     def handle(self, request: httpx2.Request) -> httpx2.Response:
         self.requests.append(request)
@@ -84,16 +99,54 @@ async def test_reads_are_locked_until_unlock() -> None:
 
 async def test_unlock_rejects_a_wrong_password_without_holding_it() -> None:
     client = _client(FakeStore(DEMO))
-    with pytest.raises(ContextKeyInvalid, match="cannot decrypt"):
+    with pytest.raises(ContextKeyInvalid, match="does not open the vault"):
         await client.unlock(USER, "wrong")
     assert not client.is_unlocked
 
 
-async def test_unlock_accepts_any_password_for_an_empty_vault() -> None:
-    client = _client(FakeStore())
-    await client.unlock(USER, "anything")
-    assert client.is_unlocked
-    assert await client.entries("personal") == []
+async def test_unlock_is_refused_when_the_store_holds_no_vault() -> None:
+    store = FakeStore()
+    del store.entries[HEADER_KEY]
+    client = _client(store)
+    with pytest.raises(ContextUnavailable, match="no vault"):
+        await client.unlock(USER, "anything")
+    assert not client.is_unlocked
+
+
+async def test_unlock_reads_the_header_and_no_entry() -> None:
+    store = FakeStore(DEMO)
+    await _unlocked(store)
+    assert [r.url.path for r in store.requests] == ["/entries/.vault/header"]
+
+
+async def test_the_header_is_in_no_scope_and_is_not_an_entry() -> None:
+    client = await _unlocked(FakeStore(DEMO))
+    assert await client.entries(".vault") == []
+    with pytest.raises(ContextKeyInvalid, match="cannot open entry"):
+        await client.entry(HEADER_KEY)
+
+
+async def test_an_entry_served_under_another_key_does_not_open() -> None:
+    store = FakeStore(DEMO)
+    store.entries["personal/name"] = store.entries["personal/age"]
+    client = await _unlocked(store)
+    with pytest.raises(ContextKeyInvalid, match="personal/name"):
+        await client.entry("personal/name")
+
+
+async def test_a_version_one_entry_is_named_as_the_old_format(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    store = FakeStore(DEMO)
+    store.entries["personal/old"] = json.dumps(
+        {"ciphertext": "AAEC", "iv": "AAEC", "authTag": "AAEC", "salt": "AAEC"}
+    )
+    client = await _unlocked(store)
+    with pytest.raises(ContextKeyInvalid, match="format version 1"):
+        await client.entry("personal/old")
+    with caplog.at_level("WARNING"):
+        assert [e.key for e in await client.entries("personal")] == ["personal/age"]
+    assert "format version 1" in caplog.text
 
 
 async def test_entries_in_scope_are_decrypted_and_the_rest_left_alone() -> None:
@@ -106,7 +159,7 @@ async def test_entries_in_scope_are_decrypted_and_the_rest_left_alone() -> None:
     assert found[0].data == DEMO["personal/age"]
     assert found[0].version == 1
     fetched = [r.url.path for r in store.requests if r.url.path.startswith("/entries/")]
-    assert "/entries/root-identity" not in fetched[1:]  # only the unlock check read it
+    assert "/entries/root-identity" not in fetched
 
 
 async def test_no_scope_reads_nothing() -> None:
@@ -168,14 +221,13 @@ async def test_an_entry_under_another_password_is_skipped_with_a_warning(
     assert "skipping entry 'personal/notes'" in caplog.text
 
 
-async def test_unlock_checks_the_first_vault_format_entry_not_a_stray_blob() -> None:
+async def test_a_header_that_cannot_be_read_is_unavailable_not_a_wrong_password() -> None:
     store = FakeStore(DEMO)
-    store.entries["a-raw-blob"] = "not even json"  # sorts first; not vault format
+    store.entries[HEADER_KEY] = "not even json"
     client = _client(store)
-    await client.unlock(USER, PASSWORD)
-    assert client.is_unlocked
-    with pytest.raises(ContextKeyInvalid):
-        await _client(store).unlock(USER, "wrong")
+    with pytest.raises(ContextUnavailable, match="cannot be read"):
+        await client.unlock(USER, PASSWORD)
+    assert not client.is_unlocked
 
 
 async def test_failed_unlocks_back_off(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -260,19 +312,19 @@ async def test_reads_are_bounded_in_flight(monkeypatch: pytest.MonkeyPatch) -> N
 
     in_flight = 0
     peak = 0
-    real_open = ContextClient._open
+    real_fetch = ContextClient._raw_entry
 
-    async def slow_open(self, raw, password):
+    async def slow_fetch(self, user_id, key):
         nonlocal in_flight, peak
         in_flight += 1
         peak = max(peak, in_flight)
         await asyncio.sleep(0)
         try:
-            return await real_open(self, raw, password)
+            return await real_fetch(self, user_id, key)
         finally:
             in_flight -= 1
 
-    monkeypatch.setattr(ContextClient, "_open", slow_open)
+    monkeypatch.setattr(ContextClient, "_raw_entry", slow_fetch)
     store = FakeStore({f"personal/{i}": {"n": i} for i in range(12)})
     client = await _unlocked(store)
     assert len(await client.entries("personal")) == 12
@@ -281,20 +333,20 @@ async def test_reads_are_bounded_in_flight(monkeypatch: pytest.MonkeyPatch) -> N
 
 async def test_a_lock_during_the_password_check_wins(monkeypatch: pytest.MonkeyPatch) -> None:
     client = await _unlocked(FakeStore(DEMO))
-    real_check = ContextClient._check_password
+    real_check = ContextClient._vault_key
 
     async def check_then_lock(self, user_id, password):
         result = await real_check(self, user_id, password)
         self.lock()  # a /lock arriving while the check ran
         return result
 
-    monkeypatch.setattr(ContextClient, "_check_password", check_then_lock)
+    monkeypatch.setattr(ContextClient, "_vault_key", check_then_lock)
     with pytest.raises(ContextLocked, match="while the password was being checked"):
         await client.unlock(USER, PASSWORD)
     assert not client.is_unlocked
 
 
-async def test_an_unchecked_unlock_does_not_reset_the_backoff(
+async def test_an_unlock_with_no_vault_does_not_reset_the_backoff(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import freehold_agent.context as context_module
@@ -311,22 +363,13 @@ async def test_an_unchecked_unlock_does_not_reset_the_backoff(
     for _ in range(3):
         with pytest.raises(ContextKeyInvalid):
             await client.unlock(USER, "wrong")
-    await client.unlock("nobody-yet", "anything")  # no entries: accepted, unchecked
+    with pytest.raises(ContextUnavailable, match="no vault"):
+        await client.unlock("nobody-yet", "anything")
     for _ in range(2):
         with pytest.raises(ContextKeyInvalid):
             await client.unlock(USER, "wrong")
-    # The unchecked unlock itself waited (2.0) and left the count at three.
+    # The unlock with no vault itself waited (2.0) and left the count at three.
     assert waits == [0.5, 1.0, 2.0, 2.0, 4.0]
-
-
-async def test_a_stray_entry_sorting_first_does_not_lock_the_user_out() -> None:
-    store = FakeStore(DEMO)
-    store.put("a-stray", {"old": True}, password="former-password")
-    client = _client(store)
-    await client.unlock(USER, PASSWORD)
-    assert client.is_unlocked and client.user_id == USER
-    with pytest.raises(ContextKeyInvalid, match="a-stray"):
-        await _client(store).unlock(USER, "opens nothing")
 
 
 async def test_no_scope_never_asks_the_store() -> None:
@@ -401,8 +444,12 @@ async def test_unexpected_store_responses_are_unavailable() -> None:
         base_url="https://store.test", transport=httpx2.MockTransport(handler)
     )
     client = ContextClient(ContextConfig(endpoint="https://store.test"), client=http)
-    with pytest.raises(ContextUnavailable, match="unexpected listing"):
+    with pytest.raises(ContextUnavailable, match="unexpected entry"):
         await client.unlock(USER, PASSWORD)
+    unlocked = await _unlocked(FakeStore(DEMO))
+    unlocked._client = http  # noqa: SLF001
+    with pytest.raises(ContextUnavailable, match="unexpected listing"):
+        await unlocked.entries("personal")
 
 
 async def test_disconnect_locks_and_keeps_an_injected_client_open() -> None:
