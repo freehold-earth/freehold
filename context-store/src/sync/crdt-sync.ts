@@ -12,11 +12,7 @@ import type { EncryptedData } from "../crypto/index.js"
 import type { SyncConfig } from "../vault/types.js"
 
 export type SyncStatus =
-  | "idle"
-  | "connecting"
-  | "syncing"
-  | "connected"
-  | "error"
+  "idle" | "connecting" | "syncing" | "connected" | "error"
 
 export interface SyncEvent {
   type:

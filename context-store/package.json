@@ -36,7 +36,7 @@
     "yjs": "^13.6.27"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
+    "@biomejs/biome": "2.6.11",
     "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^24.0.0",
     "tsup": "^9.0.0",
