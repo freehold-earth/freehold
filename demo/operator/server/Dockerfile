@@ -1,5 +1,5 @@
 # Build context is the repository root: docker build -f demo/operator/server/Dockerfile .
-FROM golang:1.27.4-bookworm AS builder
+FROM golang:1.27.5-bookworm AS builder
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
