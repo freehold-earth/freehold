@@ -1,4 +1,4 @@
-"""Core canonical preimage encoding: field types, encoder, and decoder.
+"""The canonical encoding of a preimage, with its field types, encoder, and decoder.
 
 Implements the encoding rule from ``protocols/preimage-encoding.md``: a
 variable-length field is emitted as a 4-byte big-endian length prefix followed
