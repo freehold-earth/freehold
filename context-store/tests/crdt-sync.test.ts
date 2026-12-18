@@ -3,7 +3,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import type { EncryptedData } from "../src/crypto/index.js"
+import type { EncryptedEntry } from "../src/crypto/index.js"
 import {
   CRDTSync,
   type SyncEvent,
@@ -27,8 +27,9 @@ vi.mock("y-websocket", () => ({
 }))
 
 /** Helper to create mock encrypted data */
-function mockEncrypted(data: string): EncryptedData {
+function mockEncrypted(data: string): EncryptedEntry {
   return {
+    v: 2,
     ciphertext: Buffer.from(data).toString("base64"),
     iv: Buffer.from("test-iv-12ch").toString("base64"),
     authTag: Buffer.from("test-auth-tag-16").toString("base64"),

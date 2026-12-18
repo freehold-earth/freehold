@@ -1,5 +1,15 @@
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import Database from "better-sqlite3"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { encrypt, generateKey } from "../src/crypto/index.js"
+import {
+  deriveEntryKey,
+  encryptEntry,
+  generateVaultKey,
+  VaultOldFormatError,
+  VaultOpenError,
+} from "../src/crypto/index.js"
 import { SQLiteStorage } from "../src/storage/sqlite.js"
 import { EncryptedVault } from "../src/vault/encrypted-vault.js"
 
@@ -18,8 +28,8 @@ describe("SQLiteStorage", () => {
   })
 
   it("should store and retrieve entries", () => {
-    const key = generateKey()
-    const encrypted = encrypt("test data", key)
+    const key = deriveEntryKey(generateVaultKey())
+    const encrypted = encryptEntry("test data", key, "k")
     const entry = {
       encrypted,
       createdAt: new Date().toISOString(),
@@ -40,8 +50,8 @@ describe("SQLiteStorage", () => {
   })
 
   it("should delete entries", () => {
-    const key = generateKey()
-    const encrypted = encrypt("test", key)
+    const key = deriveEntryKey(generateVaultKey())
+    const encrypted = encryptEntry("test", key, "k")
     storage.put("key1", {
       encrypted,
       createdAt: new Date().toISOString(),
@@ -56,22 +66,22 @@ describe("SQLiteStorage", () => {
   })
 
   it("should list all keys", () => {
-    const key = generateKey()
+    const key = deriveEntryKey(generateVaultKey())
 
     storage.put("a", {
-      encrypted: encrypt("a", key),
+      encrypted: encryptEntry("a", key, "k"),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       version: 1,
     })
     storage.put("b", {
-      encrypted: encrypt("b", key),
+      encrypted: encryptEntry("b", key, "k"),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       version: 1,
     })
     storage.put("c", {
-      encrypted: encrypt("c", key),
+      encrypted: encryptEntry("c", key, "k"),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       version: 1,
@@ -85,16 +95,16 @@ describe("SQLiteStorage", () => {
   })
 
   it("should export and import all entries", () => {
-    const key = generateKey()
+    const key = deriveEntryKey(generateVaultKey())
 
     storage.put("x", {
-      encrypted: encrypt("x-data", key),
+      encrypted: encryptEntry("x-data", key, "k"),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       version: 1,
     })
     storage.put("y", {
-      encrypted: encrypt("y-data", key),
+      encrypted: encryptEntry("y-data", key, "k"),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       version: 2,
@@ -114,9 +124,9 @@ describe("SQLiteStorage", () => {
   })
 
   it("should isolate data between vault names", () => {
-    const key = generateKey()
+    const key = deriveEntryKey(generateVaultKey())
     storage.put("shared-key", {
-      encrypted: encrypt("vault1-data", key),
+      encrypted: encryptEntry("vault1-data", key, "k"),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       version: 1,
@@ -176,5 +186,106 @@ describe("EncryptedVault with SQLite", () => {
 
     const exported = await vault.export()
     expect(Object.keys(exported)).toHaveLength(2)
+  })
+})
+
+describe("a password vault in a SQLite file", () => {
+  let dir: string
+  let path: string
+
+  function vaultAt(): EncryptedVault {
+    return new EncryptedVault({
+      name: "reopened",
+      storage: { type: "sqlite", path },
+    })
+  }
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "vault-"))
+    path = join(dir, "vault.db")
+  })
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it("reopens with its password and reads what was stored", async () => {
+    const first = vaultAt()
+    await first.initializeWithPassword("a password")
+    await first.put("personal/age", { age: 42 })
+    await first.destroy()
+
+    const second = vaultAt()
+    await second.initializeWithPassword("a password")
+    expect((await second.get<{ age: number }>("personal/age"))?.data).toEqual({
+      age: 42,
+    })
+    await second.destroy()
+  })
+
+  it("does not open with a wrong password, and keeps its header", async () => {
+    const first = vaultAt()
+    await first.initializeWithPassword("a password")
+    await first.put("k", 1)
+    await first.destroy()
+
+    const wrong = vaultAt()
+    await expect(wrong.initializeWithPassword("another")).rejects.toThrow(
+      VaultOpenError,
+    )
+    await expect(wrong.get("k")).rejects.toThrow(/not initialized/)
+    await wrong.destroy()
+
+    const right = vaultAt()
+    await right.initializeWithPassword("a password")
+    expect((await right.get<number>("k"))?.data).toBe(1)
+    await right.destroy()
+  })
+
+  it("does not read an entry moved to another key", async () => {
+    const vault = vaultAt()
+    await vault.initializeWithPassword("a password")
+    await vault.put("personal/age", { age: 42 })
+    const exported = await vault.export()
+    await vault.import({ "personal/name": exported["personal/age"] })
+    await expect(vault.get("personal/name")).rejects.toThrow(VaultOpenError)
+    await vault.destroy()
+  })
+
+  it("stores a header once", () => {
+    const storage = new SQLiteStorage({ path, vaultName: "v" })
+    expect(storage.getHeader()).toBeUndefined()
+    expect(storage.createHeader("first")).toBe(true)
+    expect(storage.createHeader("second")).toBe(false)
+    expect(storage.getHeader()).toBe("first")
+    storage.close()
+  })
+
+  it("names an entry from a version 1 database as the old format", async () => {
+    const db = new Database(path)
+    db.exec(`
+      CREATE TABLE vault_entries (
+        vault_name TEXT NOT NULL,
+        entry_key TEXT NOT NULL,
+        ciphertext TEXT NOT NULL,
+        iv TEXT NOT NULL,
+        auth_tag TEXT NOT NULL,
+        salt TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        PRIMARY KEY (vault_name, entry_key)
+      );
+      INSERT INTO vault_entries VALUES
+        ('reopened', 'old', 'AAEC', 'AAEC', 'AAEC', NULL, 'then', 'then', 1);
+    `)
+    db.close()
+
+    const vault = vaultAt()
+    await vault.initializeWithKey(generateVaultKey())
+    await expect(vault.get("old")).rejects.toThrow(VaultOldFormatError)
+    await vault.put("new", 1)
+    expect((await vault.get<number>("new"))?.data).toBe(1)
+    await vault.destroy()
   })
 })

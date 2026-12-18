@@ -1,0 +1,46 @@
+{
+  "description": "Test vectors for vault format version 2. See encryption-spec.md.",
+  "password": "café correct horse battery staple",
+  "passwordKey": "3cde2923aa621b54cbc41de860b99e674379f9bac313f9eb67628184463f23cb",
+  "header": {
+    "v": 2,
+    "kdf": {
+      "name": "argon2id",
+      "version": 19,
+      "memoryKiB": 65536,
+      "passes": 3,
+      "lanes": 4,
+      "salt": "AAECAwQFBgcICQoLDA0ODw=="
+    },
+    "wrappedKey": {
+      "iv": "QEFCQ0RFRkdISUpL",
+      "ciphertext": "qqH8JIgbw4zrQ+uYk7FfpQqrUD+6eYcTZ18jmS2m8bU=",
+      "authTag": "+yse2cjXohjA6Wmy+1Evqw=="
+    }
+  },
+  "vaultKey": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+  "entryKey": "21ea592320a2b06ff7990a3f16c857eec9a3e3d6e32e78f411c3b17d20ed4029",
+  "auditKey": "7cdbe777e92007561fd9a82d8cd78504f837548f0344112d182dba99d52db309",
+  "entries": [
+    {
+      "key": "personal/age",
+      "plaintext": "{\"age\":42}",
+      "entry": {
+        "v": 2,
+        "iv": "UFFSU1RVVldYWVpb",
+        "ciphertext": "0nkhymVl+nvg5w==",
+        "authTag": "zR/0DIP0iFugLZZ6Kfv91Q=="
+      }
+    },
+    {
+      "key": "policies/Name with spaces.v2",
+      "plaintext": "{\"note\":\"naïve — 日本語\"}",
+      "entry": {
+        "v": 2,
+        "iv": "YGFiY2RlZmdoaWpr",
+        "ciphertext": "J42f0145gjiuYDTGqxlC2goym0/EjZPH5wtP2NM7Ng==",
+        "authTag": "hNb6x3ZeOUHKK0GZ4mYwKg=="
+      }
+    }
+  ]
+}
