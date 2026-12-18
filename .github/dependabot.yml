@@ -58,6 +58,10 @@ updates:
     ignore:
       - dependency-name: "@midnight-ntwrk/*"
       - dependency-name: "@midnightntwrk/*"
+      # The Node type definitions follow the Node major version that CI runs.
+      - dependency-name: "@types/node"
+        update-types:
+          - "version-update:semver-major"
 
   # Python packages. The root holds the one lockfile for the uv workspace.
   - package-ecosystem: "uv"
