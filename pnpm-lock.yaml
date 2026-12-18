@@ -274,6 +274,9 @@ importers:
       '@midnightntwrk/wallet-sdk':
         specifier: 2.0.0
         version: 2.0.0(@effect/platform@0.97.2(effect@3.22.2))(supports-color@7.2.0)(ws@8.23.1)
+      effect:
+        specifier: ^3.22.1
+        version: 3.22.2
       memory-level:
         specifier: 3.1.0
         version: 3.1.0

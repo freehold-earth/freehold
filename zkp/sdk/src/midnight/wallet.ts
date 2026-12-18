@@ -38,6 +38,7 @@ import {
   type MidnightProvider,
   type WalletProvider,
 } from "@midnight-ntwrk/midnight-js-types";
+import { Cause, Option, Predicate, Runtime } from "effect";
 import * as Rx from "rxjs";
 import type { MidnightNetwork } from "./client.js";
 
@@ -310,18 +311,14 @@ export type ProofProviders = WalletProvider &
 /**
  * Whether the wallet SDK refused an operation because the wallet cannot
  * cover it. The SDK runs on Effect, whose promise rejects with a wrapper
- * around the failure, not the failure itself: the tag is read from the
- * wrapper's JSON form, and from the error directly for a failure that
- * arrives bare.
+ * around the failure, so the tag is read from inside the wrapper, and from
+ * the error directly for a failure that arrives bare.
  */
 function isInsufficientFunds(err: unknown): boolean {
-  if (typeof err !== "object" || err === null) return false;
-  const bare = (err as { _tag?: unknown })._tag;
-  const wrapped =
-    typeof (err as { toJSON?: unknown }).toJSON === "function"
-      ? (err as { toJSON(): { cause?: { failure?: { _tag?: unknown } } } }).toJSON()?.cause?.failure?._tag
-      : undefined;
-  return bare === "Wallet.InsufficientFunds" || wrapped === "Wallet.InsufficientFunds";
+  const failure = Runtime.isFiberFailure(err)
+    ? Option.getOrUndefined(Cause.failureOption(err[Runtime.FiberFailureCauseId]))
+    : err;
+  return Predicate.isTagged(failure, "Wallet.InsufficientFunds");
 }
 
 /**
