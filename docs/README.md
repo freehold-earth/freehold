@@ -25,7 +25,7 @@ Design documents for Freehold - a five-layer architecture for data sovereignty.
 | [Technical Manifesto](architecture/technical-manifesto.md) | Technical overview |
 | [Technical Appendix](architecture/technical-appendix.md) | Implementation details |
 | [Diagrams](architecture/diagrams.md) | Visual architecture |
-| [Encryption Spec](architecture/encryption-spec.md) | AES-256-GCM interoperability spec |
+| [Encryption Spec](architecture/encryption-spec.md) | Vault encryption format, version 2 |
 
 ## Decisions
 
