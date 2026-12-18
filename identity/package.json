@@ -28,8 +28,8 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@noble/ed25519": "^3.0.0",
-    "@scure/base": "^2.0.0"
+    "@noble/ed25519": "^3.3.0",
+    "@scure/base": "^2.5.1"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
