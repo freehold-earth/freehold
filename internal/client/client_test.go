@@ -109,9 +109,6 @@ type testRecord struct {
 	sent []Sent
 }
 
-// testTransport is an http.RoundTripper made from a function.
-type testTransport func(r *http.Request) (*http.Response, error)
-
 // testWire is a tool call as the operator received it.
 type testWire struct {
 	// Method is the method of the request.
@@ -130,11 +127,6 @@ func (r *testRecord) Record(sent Sent) error {
 	r.sent = append(r.sent, sent)
 
 	return nil
-}
-
-// RoundTrip makes the request with the function.
-func (f testTransport) RoundTrip(r *http.Request) (*http.Response, error) {
-	return f(r)
 }
 
 // RecordOutcome adds the outcome to the record, or returns the error the record is set to fail with.
@@ -324,25 +316,6 @@ func TestConnect_Config(t *testing.T) {
 }
 
 // TestSession_CallTool runs a session against the proxy in front of the server of the MCP SDK.
-func TestConnect_NoHTTPClient(t *testing.T) {
-	operator := testServe(t)
-	config, _ := testConfig(t, operator)
-
-	var requests atomic.Int32
-	standard := http.DefaultClient
-	t.Cleanup(func() { http.DefaultClient = standard })
-	http.DefaultClient = &http.Client{Transport: testTransport(func(r *http.Request) (*http.Response, error) {
-		requests.Add(1)
-
-		return http.DefaultTransport.RoundTrip(r)
-	})}
-
-	session, err := Connect(t.Context(), config)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = session.Close() })
-	require.Positive(t, requests.Load(), "the requests were not made with http.DefaultClient")
-}
-
 func TestSession_CallTool(t *testing.T) {
 	operator := testServe(t)
 	config, record := testConfig(t, operator)

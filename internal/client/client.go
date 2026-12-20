@@ -45,7 +45,8 @@ type Config struct {
 	Endpoint string
 
 	// HTTPClient makes the HTTP requests.
-	// A nil HTTPClient means http.DefaultClient.
+	// A nil HTTPClient, or one with a nil Transport, connects with TLSConfig.
+	// NOTE: A Transport that is set should use TLSConfig too, since nothing checks its settings.
 	// A Session follows no redirect, so the redirect policy of HTTPClient is not used.
 	HTTPClient *http.Client
 
@@ -158,13 +159,13 @@ func Connect(ctx context.Context, config Config) (*Session, error) {
 		return nil, fmt.Errorf("%w: %w", ErrConfig, err)
 	}
 
-	httpClient := *http.DefaultClient
+	var httpClient http.Client
 	if config.HTTPClient != nil {
 		httpClient = *config.HTTPClient
 	}
 	limited := limitedTransport{base: httpClient.Transport, max: config.MaxResponseBytes}
 	if limited.base == nil {
-		limited.base = http.DefaultTransport
+		limited.base = pairedTransport()
 	}
 	if limited.max == 0 {
 		limited.max = DefaultMaxResponseBytes
