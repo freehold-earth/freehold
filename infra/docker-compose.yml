@@ -187,7 +187,7 @@ services:
   # Point CARDANO_UPSTREAM elsewhere, or FREEHOLD_CARDANO_URL at any https://
   # API, as needed.
   cardano-api:
-    image: nginx:1.29-alpine
+    image: nginx:1.31-alpine
     environment:
       - CARDANO_UPSTREAM=${CARDANO_UPSTREAM:-http://host.docker.internal:8080}
     volumes:

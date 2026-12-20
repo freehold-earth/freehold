@@ -227,7 +227,7 @@ services:
   # TLS in front of the devnet's plain-HTTP API, with a certificate from the
   # stack's CA, so the agent's link to it carries TLS like every other.
   cardano-api:
-    image: nginx:1.29-alpine
+    image: nginx:1.31-alpine
     environment:
       - CARDANO_UPSTREAM=http://cardano-devnet:8080
     volumes:
