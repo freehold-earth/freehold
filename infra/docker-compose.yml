@@ -84,9 +84,6 @@ services:
       - llama_api_key
       - llama_ssl_key
       - llama_ssl_cert
-    ports:
-      # Loopback only: the host port is for local tools; the agent uses the network
-      - "127.0.0.1:${LLAMA_SERVER_PORT:-8090}:8080"
     volumes:
       - ${MODELS_DIR:-./models}:/models:ro
     healthcheck:
@@ -97,9 +94,46 @@ services:
       retries: 5
       start_period: 120s
     networks:
+      # Only the proxy below shares this network, under the name it calls.
+      model:
+        aliases:
+          - model-server
+
+  # The model server's TLS library (OpenSSL 3.0) has no post-quantum key
+  # exchange, so the agent does not connect to it directly. This proxy ends
+  # the agent's TLS with a paired key exchange, under llama-server's name and
+  # certificate, and passes each request to the model server on a network of
+  # their own. That inner hop is TLS with a classical key exchange and never
+  # leaves this host.
+  llm-proxy:
+    image: nginx:1.31-alpine
+    profiles:
+      - llm
+    volumes:
+      - ./configs/llm-proxy.conf.template:/etc/nginx/templates/default.conf.template:ro
+    secrets:
+      - ca_cert
+      - llama_ssl_key
+      - llama_ssl_cert
+    ports:
+      # Loopback only: the host port is for local tools; the agent uses the network
+      - "127.0.0.1:${LLAMA_SERVER_PORT:-8090}:8080"
+    depends_on:
+      llama-server:
+        condition: service_healthy
+    healthcheck:
+      # Through the proxy to the model server, so healthy means both answer.
+      test: ["CMD", "curl", "-f", "-s", "-o", "/dev/null", "--cacert", "/run/secrets/ca_cert", "https://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    networks:
+      model:
       # Only the agent shares this network, so no other container sits on the
       # path that carries prompts and the bearer token, TLS or not.
-      - inference
+      inference:
+        aliases:
+          - llama-server
 
   agent:
     build:
@@ -158,7 +192,7 @@ services:
     depends_on:
       context-store:
         condition: service_healthy
-      llama-server:
+      llm-proxy:
         # Waits for the model to load when the llm profile is on; absent in
         # Ollama mode. A llama-server that dies later is a dev-stack concern,
         # not something the agent restarts.
@@ -364,10 +398,16 @@ services:
 networks:
   freehold-network:
     driver: bridge
-  # The agent's link to llama-server: prompts and the bearer token travel here,
-  # under TLS, and nothing else joins it.
+  # The agent's link to the model: prompts and the bearer token travel here,
+  # under TLS, between the agent and the proxy in front of llama-server.
+  # Nothing else joins it.
   inference:
     driver: bridge
+  # The proxy's link to llama-server. Nothing else joins it, and it has no
+  # route out.
+  model:
+    driver: bridge
+    internal: true
 
 volumes:
   agent-data:
