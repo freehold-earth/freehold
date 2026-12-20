@@ -10,9 +10,11 @@ import type { IncomingHttpHeaders } from "node:http"
 import * as https from "node:https"
 import { tmpdir } from "node:os"
 import * as path from "node:path"
+import * as tls from "node:tls"
 import { fileURLToPath } from "node:url"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { type App, createApp, parseOrigins } from "../src/app.js"
+import { tlsOptions } from "../src/tls.js"
 
 const CERTS_SH = fileURLToPath(
   new URL("../../infra/scripts/certs.sh", import.meta.url),
@@ -111,10 +113,10 @@ describe.skipIf(!hasTools())("the store over TLS", () => {
     // Given in a form a browser never sends; the factory keeps the browser's.
     app = createApp({ dataDir, origins: ["https://App.Test/"] })
     server = https.createServer(
-      {
-        cert: readFileSync(path.join(dir, "context-store.crt")),
-        key: readFileSync(path.join(dir, "context-store.key")),
-      },
+      tlsOptions(
+        readFileSync(path.join(dir, "context-store.crt")),
+        readFileSync(path.join(dir, "context-store.key")),
+      ),
       (req, res) => void app.handle(req, res),
     )
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
@@ -129,6 +131,37 @@ describe.skipIf(!hasTools())("the store over TLS", () => {
     await new Promise<void>((resolve) => server.close(() => resolve()))
   })
 
+  /** Whether a TLS client with these settings completes a handshake with the store. */
+  function connects(settings: tls.ConnectionOptions): Promise<boolean> {
+    return new Promise((resolve) => {
+      const socket = tls.connect({ host: "127.0.0.1", port, ca, ...settings })
+      socket.once("secureConnect", () => {
+        socket.destroy()
+        resolve(true)
+      })
+      socket.once("error", () => resolve(false))
+    })
+  }
+
+  it("accepts a client that offers a paired key exchange", async () => {
+    for (const ecdhCurve of [
+      "SecP384r1MLKEM1024",
+      "X25519MLKEM768",
+      "SecP256r1MLKEM768",
+    ]) {
+      expect(await connects({ ecdhCurve }), ecdhCurve).toBe(true)
+    }
+  })
+
+  it("refuses a client that offers only a classical key exchange", async () => {
+    for (const ecdhCurve of ["X25519", "secp384r1", "X25519:prime256v1"]) {
+      expect(await connects({ ecdhCurve }), ecdhCurve).toBe(false)
+    }
+  })
+
+  it("refuses a client that speaks only TLS 1.2", async () => {
+    expect(await connects({ maxVersion: "TLSv1.2" })).toBe(false)
+  })
   it("answers an allowed origin with CORS headers for it alone", async () => {
     const reply = await request("GET", "/entries", { Origin: ALLOWED })
     expect(reply.status).toBe(200)
