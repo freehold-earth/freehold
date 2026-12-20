@@ -6,6 +6,8 @@ server {
     ssl_certificate /run/secrets/cardano_api_cert;
     ssl_certificate_key /run/secrets/cardano_api_key;
     ssl_protocols TLSv1.3;
+    # Paired classical and ML-KEM key exchanges only, the strongest asked for first.
+    ssl_ecdh_curve "SecP384r1MLKEM1024 / X25519MLKEM768:SecP256r1MLKEM768";
 
     location / {
         proxy_pass ${CARDANO_UPSTREAM};

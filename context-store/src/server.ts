@@ -6,6 +6,7 @@
 import * as fs from "node:fs"
 import { createServer } from "node:https"
 import { createApp, DEFAULT_ORIGINS, parseOrigins } from "./app.js"
+import { tlsOptions } from "./tls.js"
 
 const PORT = parseInt(process.env.PORT || "8081", 10)
 // Loopback unless deployment says otherwise; a container binds every
@@ -38,7 +39,7 @@ if (process.env.CORS_ORIGINS) {
 const app = createApp({ dataDir: DATA_DIR, origins })
 
 const server = createServer(
-  { cert: fs.readFileSync(TLS_CERT_FILE), key: fs.readFileSync(TLS_KEY_FILE) },
+  tlsOptions(fs.readFileSync(TLS_CERT_FILE), fs.readFileSync(TLS_KEY_FILE)),
   (req, res) => {
     // handle answers every request itself; a rejection here is a bug, logged
     // and still answered so the client is not left waiting.

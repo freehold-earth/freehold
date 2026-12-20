@@ -104,27 +104,28 @@ def require_https(url: str, what: str) -> str:
     return f"https://{rest}"
 
 
-def trust_store(ca_file: str | None) -> ssl.SSLContext | bool:
-    """What an HTTP client verifies servers against.
+def trust_store(ca_file: str | None) -> ssl.SSLContext:
+    """What an HTTP client connects to servers with.
 
     The system store always, and ``ca_file`` beside it when given, so one
     private authority such as the stack's own is trusted next to the public
-    ones without assembling a bundle.
+    ones without assembling a bundle. TLS 1.3 only, since no earlier version
+    has a key exchange with a post-quantum half.
 
     Args:
         ca_file: A PEM file holding the certificate(s) to trust, or None.
 
     Returns:
-        ``True``, meaning the system store alone, when ``ca_file`` is None;
-        otherwise a context holding the system store and the file.
+        A context holding the system store, and the file when one is given.
 
     Raises:
         OSError: If the file cannot be read; the message names it.
         ssl.SSLError: If the file holds no certificate.
     """
-    if not ca_file:
-        return True
     context = ssl.create_default_context()
+    context.minimum_version = ssl.TLSVersion.TLSv1_3
+    if not ca_file:
+        return context
     try:
         context.load_verify_locations(cafile=ca_file)
     except ssl.SSLError:
@@ -603,8 +604,8 @@ class AgentConfig(BaseModel):
             )
         return self
 
-    def trust_store(self) -> ssl.SSLContext | bool:
-        """What every client of this configuration verifies servers against.
+    def trust_store(self) -> ssl.SSLContext:
+        """What every client of this configuration connects to servers with.
 
         Returns:
             The system store alone, or the system store with ``ca_file`` beside it.

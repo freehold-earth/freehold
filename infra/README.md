@@ -36,7 +36,8 @@ flowchart TB
         subgraph Core["Core Services"]
             CS["Context Store<br/>:8081"]
             AG["Agent (Python)<br/>:8082"]
-            LS["llama-server<br/>:8090 (host) / :8080 (network)"]
+            LP["llm-proxy (nginx)<br/>:8090 (host) / :8080 (network)"]
+            LS["llama-server"]
             ZK["ZKP Service<br/>:8084"]
         end
 
@@ -44,7 +45,8 @@ flowchart TB
 
         CS --> NET
         AG --> NET
-        AG --> LS
+        AG --> LP
+        LP --> LS
         ZK --> NET
 
         subgraph Optional["Optional Nodes"]
@@ -65,8 +67,9 @@ Every port below is published on loopback only (`127.0.0.1`), since Docker-publi
 |---------|------|-------|-------------|
 | context-store | 8081 | (built locally) | Layer 1: Encrypted vault API, over TLS |
 | agent | 8082 | (built locally) | Layer 2: Personal agent API, over TLS |
-| llama-server | 8090 | `ghcr.io/ggml-org/llama.cpp:server-b12063` | Layer 2: default LLM runtime, chat-completions API over one GGUF file, over TLS (ADR-006) |
-| cardano-api | (none) | `nginx:1.29-alpine` | TLS in front of a plain-HTTP Cardano API (a Yaci devnet on the host by default) |
+| llama-server | (none) | `ghcr.io/ggml-org/llama.cpp:server-b12063` | Layer 2: default LLM runtime, chat-completions API over one GGUF file, over TLS (ADR-006) |
+| llm-proxy | 8090 | `nginx:1.31-alpine` | TLS with a paired key exchange in front of llama-server, under its name and certificate |
+| cardano-api | (none) | `nginx:1.31-alpine` | TLS in front of a plain-HTTP Cardano API (a Yaci devnet on the host by default) |
 | zkp | 8084 | (built locally) | Layer 4: Zero-knowledge proof service, over TLS |
 | midnight-proof-server | 6300 | `midnightntwrk/proof-server:9.0.0` | ZK proof generation (required for zkp) |
 | cardano-node | (none) | `ghcr.io/intersectmbo/cardano-node:10.4.0` | Cardano preview testnet (optional) |
@@ -218,7 +221,7 @@ infra/
 
 The stack runs `llama-server` by default (ADR-006): no outbound calls, one GGUF file, the chat-completions API on `https://llama-server:8080/v1` inside the network. Put a GGUF file in `MODELS_DIR` and name it in `MODEL_FILE`; `setup.sh` prints a download command for the default while `models/` holds no GGUF file. The agent waits for llama-server's health check, which passes once the model has loaded.
 
-llama-server serves TLS with its certificate from the stack's CA (see [TLS on every link](#tls-on-every-link)). From the host, local tools trust the CA:
+The agent does not connect to llama-server directly. The image's TLS library (OpenSSL 3.0) has no post-quantum key exchange, so `llm-proxy`, an nginx with a current one, answers as `llama-server` with the same certificate from the stack's CA and passes each request on (see [TLS on every link](#tls-on-every-link)). The bearer token passes through, and llama-server still checks it. From the host, local tools reach the proxy and trust the CA:
 
 ```bash
 curl --cacert secrets/ca.crt -H "Authorization: Bearer $(cat secrets/llama-api-key)" https://127.0.0.1:8090/v1/models
@@ -243,6 +246,10 @@ Every link in the stack carries TLS, loopback or not: the vault password crosses
 `setup.sh` (through `scripts/certs.sh`) writes the stack's own CA to `secrets/ca.crt` and, for each service (the demo stack's two apps included, so one CA serves both stacks), a certificate the CA signed, valid for the service's name, `localhost` and `127.0.0.1`, which is how compose and the host reach it. The CA is constrained to those names (a critical `nameConstraints` extension), so trusting it, in a browser or on a host, is trusting it for the stack alone: even with `ca.key` in hand nobody can sign for a public site. Compose mounts the files as secrets; each service serves with its own, and every client, the agent and each healthcheck included, trusts `ca.crt` and nothing else beyond the system store. To rotate one certificate, delete its two files, run `setup.sh` again and restart the stack, since a running container keeps the certificate it was started with; to rotate the CA, or to add a service name, delete `ca.key` and `ca.crt` and run `setup.sh` again, which re-issues every service's certificate under the new CA; then restart the stack and re-import `ca.crt` wherever a browser trusts it. A CA made before a name was added refuses the name, and `setup.sh` stops there saying so. The script touches nothing else in the directory.
 
 The stack ships no Cardano API. `cardano-api` is an nginx proxy with a certificate from the CA that puts TLS in front of a plain-HTTP one, by default a Yaci devnet on the host at `http://host.docker.internal:8080`; the agent reads `https://cardano-api:8080`. Point `CARDANO_UPSTREAM` at another plain-HTTP API, or `FREEHOLD_CARDANO_URL` at any `https://` one. The hop from the proxy to the devnet is the one plaintext hop left, the same compromise as the TLS proxy in front of Ollama: it stays on the host, and a hosted API has TLS of its own.
+
+Every listener accepts TLS 1.3 only, and only a key exchange that pairs a classical exchange with ML-KEM ([RFC 10024](https://www.rfc-editor.org/rfc/rfc10024.html)), so a session recorded today stays private if either half is later broken. Each one asks for `SecP384r1MLKEM1024` from a client that supports it, which the stack's own clients do, and also accepts `X25519MLKEM768` and `SecP256r1MLKEM768`. Browsers offer only `X25519MLKEM768`. A client that offers no paired key exchange is refused, so a tool on the host needs OpenSSL 3.5 or later, or another library with these key exchanges.
+
+One hop is the exception. llama-server cannot offer a paired key exchange, so the hop from `llm-proxy` to it is TLS 1.3 with a classical one. It crosses a network that only those two containers join, with no route out, and never leaves the host.
 
 For a browser to reach the agent (the demo apps do), it has to trust `secrets/ca.crt`; `demo/README.md` says how.
 

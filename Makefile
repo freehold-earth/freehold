@@ -31,6 +31,7 @@ help:
 	@echo "  make lint    Run golangci-lint (applies fixes, see .golangci.yml)"
 	@echo "  make test    Run the Go tests with the race detector"
 	@echo "  make argon2-wasm   Build Argon2id as WebAssembly for the demo user app"
+	@echo "  make check-tls     Check that a running demo stack's listeners require a paired key exchange"
 	@echo ""
 	@echo "The TypeScript, Python and Aiken parts build from their own directories."
 
@@ -47,6 +48,15 @@ ARGON2_WASM_DIR := demo/apps/user-app/public/argon2
 argon2-wasm:
 	@GOOS=js GOARCH=wasm go build $(BUILDFLAGS) -ldflags="-s -w" -o $(ARGON2_WASM_DIR)/argon2.wasm ./cmd/argon2-wasm
 	@cp "$$(go env GOROOT)/lib/wasm/wasm_exec.js" $(ARGON2_WASM_DIR)/wasm_exec.js
+
+# The TLS listeners of a running demo stack, as the host reaches them, and the
+# stack's own certificate authority.
+TLS_LISTENERS ?= localhost:4501 localhost:4502 localhost:8081 localhost:8082 localhost:8084
+TLS_CA ?= infra/secrets/ca.crt
+
+.PHONY: check-tls
+check-tls:
+	@go run ./cmd/tlscheck -ca "$(TLS_CA)" $(TLS_LISTENERS)
 
 .PHONY: lint
 lint:

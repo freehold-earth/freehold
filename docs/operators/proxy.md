@@ -28,7 +28,7 @@ Everything else passes through as plain MCP.
 
 It also does not:
 
-- **End TLS.** It speaks plain HTTP. Put it behind whatever handles HTTPS for you (a reverse proxy or load balancer).
+- **End TLS.** It speaks plain HTTP. Put it behind whatever handles HTTPS for you (a reverse proxy or load balancer), set up as [TLS in front of the proxy](#tls-in-front-of-the-proxy) says.
 - **Check who is calling.** Authentication stays with your server or with whatever sits in front of the proxy.
 - **Speak to a server over stdio.** The server behind must be reachable over HTTP.
 
@@ -203,6 +203,28 @@ To an agent, the proxy is your server.
 A client that does not speak the terms extension (the part of MCP that carries terms and receipts, `earth.freehold/spal`) gets MCP's own error for a missing capability (`-32021`) when you require terms.
 
 The full protocol is in [`spec/protocols/mcp-terms-extension.md`](../../spec/protocols/mcp-terms-extension.md).
+
+## TLS in front of the proxy
+
+Whatever ends TLS for you must accept TLS 1.3 only, with a key exchange that pairs a classical exchange with ML-KEM ([RFC 10024](https://www.rfc-editor.org/rfc/rfc10024.html)). The requests carry an end-user's prompts and context. Traffic recorded today under a classical key exchange can be decrypted once a quantum computer exists, and a paired exchange stays private if either half is later broken.
+
+An end-user's agent connects with TLS 1.3 and offers only `SecP384r1MLKEM1024`, `X25519MLKEM768` and `SecP256r1MLKEM768`. An endpoint that accepts none of them cannot be reached at all.
+
+With nginx on OpenSSL 3.5 or later, these two lines do it ([`ssl_ecdh_curve`](https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_ecdh_curve)). The first group is in a tuple of its own, which makes nginx ask for it from any client that supports it:
+
+```nginx
+ssl_protocols TLSv1.3;
+ssl_ecdh_curve "SecP384r1MLKEM1024 / X25519MLKEM768:SecP256r1MLKEM768";
+```
+
+To check an endpoint, connect with OpenSSL 3.5 or later and read the group it reports. The second command offers only a classical exchange and must fail:
+
+```bash
+openssl s_client -connect notes.example:443 </dev/null 2>/dev/null | grep "Negotiated TLS1.3 group"
+openssl s_client -connect notes.example:443 -groups X25519 </dev/null
+```
+
+The hop from that endpoint to the proxy is plain HTTP, so keep the two on one machine or on a network nobody else can read.
 
 ## Limits to know about
 

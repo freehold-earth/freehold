@@ -22,6 +22,8 @@ WORKDIR /app
 RUN apk add --no-cache libpq libffi openssl curl
 ENV PATH="/app/.venv/bin:$PATH"
 ENV PYTHONPATH=/app/agent/src
+# TLS 1.3 with a paired key exchange only, for every connection in or out.
+ENV OPENSSL_CONF=/app/agent/src/freehold_agent/openssl.cnf
 COPY --from=builder /app/.venv /app/.venv
 COPY --from=builder /app/agent/src ./agent/src
 COPY --from=builder /app/spec/src ./spec/src

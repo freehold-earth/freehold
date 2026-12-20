@@ -206,8 +206,22 @@ services:
   # the compose network; a published port would bypass host firewalls (ufw).
   # Every link carries TLS from the stack's own CA (infra/scripts/certs.sh),
   # loopback included; the agent trusts the CA and nothing else beyond the
-  # system store. The agent and llama-server share a network of their own:
-  # prompts and the bearer token cross it, and no other container joins it.
+  # system store. Every listener accepts TLS 1.3 with a paired classical and
+  # ML-KEM key exchange only. llama-server's TLS library has none, so an nginx
+  # proxy answers the agent under its name, and only that proxy reaches it.
+  llm-proxy:
+    image: nginx:1.31-alpine
+    # ssl_ecdh_curve names the paired key exchanges; proxy_pass goes to
+    # https://model-server:8080 and verifies llama-server's certificate.
+    volumes:
+      - ./configs/llm-proxy.conf.template:/etc/nginx/templates/default.conf.template:ro
+    networks:
+      model:
+      # The agent and the proxy share a network of their own: prompts and the
+      # bearer token cross it, and no other container joins it.
+      inference:
+        aliases: [llama-server]
+
   llama-server:
     image: ghcr.io/ggml-org/llama.cpp:server
     # Community-tier default: Qwen3.6-27B (Q4-class, ~17 GB) served by
@@ -221,7 +235,9 @@ services:
               "--ssl-cert-file", "/run/secrets/llama_ssl_cert"]
     volumes:
       - ${MODELS_DIR:-./models}:/models:ro
-    networks: [inference]
+    networks:
+      model:
+        aliases: [model-server]
 
   agent-orchestrator:
     image: freehold/agent-orchestrator:latest
@@ -248,6 +264,8 @@ services:
 
 networks:
   inference: {}
+  model:
+    internal: true
 ```
 
 ---

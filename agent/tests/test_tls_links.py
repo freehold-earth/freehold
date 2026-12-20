@@ -83,6 +83,24 @@ async def test_without_the_ca_file_the_stack_is_refused(tls_server: str) -> None
             await client.get(f"{tls_server}/health")
 
 
+async def test_a_server_that_speaks_only_tls_1_2_is_refused(certs: Path) -> None:
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Health)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.maximum_version = ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(certs / "zkp.crt", certs / "zkp.key")
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    address = f"https://127.0.0.1:{server.server_address[1]}"
+    try:
+        async with httpx2.AsyncClient(verify=trust_store(str(certs / "ca.crt"))) as client:
+            with pytest.raises(httpx2.ConnectError):
+                await client.get(f"{address}/health")
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 async def test_the_status_probe_reaches_a_service_over_tls(certs: Path, tls_server: str) -> None:
     client = StatusClient(
         agent_url="https://localhost:8082",
