@@ -17,7 +17,7 @@
     "@midnight-ntwrk/compact-runtime": "0.21.0"
   },
   "devDependencies": {
-    "tsx": "^4.19.0",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.3"
   },
   "license": "Apache-2.0"
