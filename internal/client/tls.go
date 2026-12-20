@@ -2,7 +2,9 @@ package client
 
 import (
 	"crypto/tls"
+	"net"
 	"net/http"
+	"time"
 )
 
 // TLSConfig returns the TLS settings a Session connects with.
@@ -19,16 +21,20 @@ func TLSConfig() *tls.Config {
 	}
 }
 
-// pairedTransport returns a copy of http.DefaultTransport that connects with TLSConfig.
+// pairedTransport returns a transport that connects with TLSConfig.
+// It takes nothing from http.DefaultTransport, so a program that changes that transport
+// cannot change how a Session connects.
 func pairedTransport() http.RoundTripper {
-	// http.DefaultTransport is an *http.Transport unless a program replaces it.
-	standard, ok := http.DefaultTransport.(*http.Transport)
-	if !ok {
-		return &http.Transport{TLSClientConfig: TLSConfig()}
+	dialer := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
+
+	return &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           dialer.DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          100,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ExpectContinueTimeout: time.Second,
+		TLSClientConfig:       TLSConfig(),
 	}
-
-	transport := standard.Clone()
-	transport.TLSClientConfig = TLSConfig()
-
-	return transport
 }

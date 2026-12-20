@@ -45,8 +45,10 @@ type Config struct {
 	Endpoint string
 
 	// HTTPClient makes the HTTP requests.
-	// A nil HTTPClient, or one with a nil Transport, connects with TLSConfig.
+	// A nil HTTPClient, or one with a nil Transport, connects with TLSConfig and the system's
+	// certificate authorities, whatever http.DefaultTransport holds.
 	// NOTE: A Transport that is set should use TLSConfig too, since nothing checks its settings.
+	// A caller that needs its own certificate authorities or a client certificate sets one.
 	// A Session follows no redirect, so the redirect policy of HTTPClient is not used.
 	HTTPClient *http.Client
 

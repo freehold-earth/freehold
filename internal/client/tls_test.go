@@ -1,10 +1,13 @@
 package client
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -83,4 +86,28 @@ func TestConnect_NoHTTPClient(t *testing.T) {
 	_, err = Connect(t.Context(), config)
 	require.Error(t, err)
 	require.NotErrorAs(t, err, &unknown)
+}
+
+// TestConnect_NoHTTPClient_TheDefaultTransport shows that a Session takes nothing from http.DefaultTransport.
+func TestConnect_NoHTTPClient_TheDefaultTransport(t *testing.T) {
+	operator := testServe(t)
+	classical := testTLSServer(t, func(c *tls.Config) { c.CurvePreferences = []tls.CurveID{tls.X25519} })
+
+	var dialed atomic.Int32
+	standard := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = standard })
+	http.DefaultTransport = &http.Transport{
+		DialTLSContext: func(ctx context.Context, network string, address string) (net.Conn, error) {
+			dialed.Add(1)
+			dialer := tls.Dialer{Config: &tls.Config{InsecureSkipVerify: true}} //nolint:gosec // The test's own server.
+
+			return dialer.DialContext(ctx, network, address)
+		},
+	}
+
+	config, _ := testConfig(t, operator)
+	config.Endpoint = classical.URL
+	_, err := Connect(t.Context(), config)
+	require.Error(t, err)
+	require.Zero(t, dialed.Load(), "the session connected with the default transport")
 }
