@@ -86,6 +86,7 @@ async def test_without_the_ca_file_the_stack_is_refused(tls_server: str) -> None
 async def test_a_server_that_speaks_only_tls_1_2_is_refused(certs: Path) -> None:
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Health)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.maximum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(certs / "zkp.crt", certs / "zkp.key")
     server.socket = context.wrap_socket(server.socket, server_side=True)

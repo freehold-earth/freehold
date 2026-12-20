@@ -43,6 +43,14 @@ rule from the settings file the package ships, named by `OPENSSL_CONF`. The
 agent checks the rule at startup and does not serve without it. The container
 image sets the variable already.
 
+The Python that runs the agent must be linked to OpenSSL 3.5 or later, which is
+the first release with these key exchanges. `uv` can pick a Python already on
+the machine, so check the one it uses:
+
+```bash
+uv run python -c "import ssl; print(ssl.OPENSSL_VERSION)"
+```
+
 ```bash
 export OPENSSL_CONF=$PWD/src/freehold_agent/openssl.cnf
 FREEHOLD_TLS_CERT_FILE=$PWD/certs/agent.crt FREEHOLD_TLS_KEY_FILE=$PWD/certs/agent.key \
