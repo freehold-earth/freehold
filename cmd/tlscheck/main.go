@@ -60,7 +60,7 @@ func run(caFile string, addresses []string) error {
 
 			continue
 		}
-		fmt.Printf("%s: TLS 1.3 with %s, and nothing weaker\n", address, tlscheck.Strongest)
+		fmt.Printf("%s: chose %s, and refused TLS 1.2 and every unpaired key exchange\n", address, tlscheck.Strongest)
 	}
 
 	return errors.Join(failed...)

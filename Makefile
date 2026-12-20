@@ -56,7 +56,7 @@ TLS_CA ?= infra/secrets/ca.crt
 
 .PHONY: check-tls
 check-tls:
-	@go run ./cmd/tlscheck -ca $(TLS_CA) $(TLS_LISTENERS)
+	@go run ./cmd/tlscheck -ca "$(TLS_CA)" $(TLS_LISTENERS)
 
 .PHONY: lint
 lint:
