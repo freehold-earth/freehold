@@ -1,6 +1,6 @@
 # ADR-010: Cryptographic Suites, and Paired Classical plus Post-Quantum Algorithms
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-16
 **Decision:** Freehold names its cryptography in numbered suites. Each suite is one fixed set of algorithms, and each signed structure version belongs to exactly one suite. Suite 1 is what exists today (Ed25519 with SHA-256). Suite 2 signs with a pair, ML-DSA-87 and ECDSA P-384, as RFC 10073 defines it. A suite can stop being used for signing while records already made under it stay verifiable, provided their age is shown by something other than their own signature. New key exchange is paired from its first version.
 
