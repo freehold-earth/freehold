@@ -74,7 +74,8 @@ func newProxyCmd() *cobra.Command {
 			"receipt signed with the operator's key. Every step is written to the operator's audit record.\n\n" +
 			"The proxy holds the operator to account. It does not make the server behind it keep the commitment: " +
 			"that server has to read the commitment and honor it.\n\n" +
-			"The proxy speaks plain HTTP. Put it behind whatever ends TLS for the operator.",
+			"The proxy speaks plain HTTP. Put it behind whatever ends TLS for the operator, which must accept " +
+			"TLS 1.3 with a paired classical and post-quantum key exchange only.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			settings, err := proxySettingsFrom(cmd)
