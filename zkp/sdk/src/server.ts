@@ -14,6 +14,7 @@ import { isNetworkAvailable, type MidnightConfig, type MidnightNetwork } from ".
 import { DustCapacityError, getExistingWallet, getOrCreateWallet } from "./midnight/wallet.js";
 import { AgeVerification } from "./proofs/age-verification.js";
 import * as proofModules from "./proofs/index.js";
+import { tlsOptions } from "./tls.js";
 
 // The package's own version, read at runtime so the root route cannot fall
 // behind the release. Resolves to zkp/sdk/package.json from src/ and dist/ alike.
@@ -309,7 +310,7 @@ warmServiceWallet(serviceConfig).catch((err) => {
 });
 
 const server = createServer(
-  { cert: readFileSync(TLS_CERT_FILE), key: readFileSync(TLS_KEY_FILE) },
+  tlsOptions(readFileSync(TLS_CERT_FILE), readFileSync(TLS_KEY_FILE)),
   (req, res) => {
     handleRequest(req, res).catch((err) => {
       console.error("Request error:", err);
