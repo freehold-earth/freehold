@@ -36,12 +36,21 @@ export FREEHOLD_CA_FILE=$PWD/certs/ca.crt
 ```
 
 To serve the coordination API, give it the agent's certificate; it is never
-served in cleartext:
+served in cleartext. Every connection, in or out, must also use TLS 1.3 with a
+paired key exchange: a classical exchange together with ML-KEM
+([RFC 10024](https://www.rfc-editor.org/rfc/rfc10024.html)). OpenSSL takes that
+rule from the settings file the package ships, named by `OPENSSL_CONF`. The
+agent checks the rule at startup and does not serve without it. The container
+image sets the variable already.
 
 ```bash
+export OPENSSL_CONF=$PWD/src/freehold_agent/openssl.cnf
 FREEHOLD_TLS_CERT_FILE=$PWD/certs/agent.crt FREEHOLD_TLS_KEY_FILE=$PWD/certs/agent.key \
   uv run python -m freehold_agent                      # https://127.0.0.1:8082
 ```
+
+A server the agent calls must offer a paired key exchange too, which needs
+OpenSSL 3.5 or later on that server, or a TLS proxy in front of it that has it.
 
 ```python
 from freehold_agent import Agent, AgentConfig
@@ -366,6 +375,7 @@ value. Without a scope nothing is read.
 | `FREEHOLD_PORT` | `8082` | API port. Bare `HOST` and `PORT`, which shells and platforms set for their own reasons, are not read |
 | `FREEHOLD_TLS_CERT_FILE` | _(unset)_ | The certificate the API serves; with `FREEHOLD_TLS_KEY_FILE`, required to serve it. The API is never served in cleartext |
 | `FREEHOLD_TLS_KEY_FILE` | _(unset)_ | The key for that certificate |
+| `OPENSSL_CONF` | _(unset)_ | The OpenSSL settings file that limits TLS to version 1.3 with a paired key exchange: `src/freehold_agent/openssl.cnf`. Required to serve the API |
 | `FREEHOLD_CA_FILE` | _(unset)_ | A certificate (or bundle) trusted beside the system store on every link, such as the stack's `ca.crt` |
 | `FREEHOLD_CONTEXT_STORE_URL` | `https://localhost:8081` | Context store endpoint, `https://` only; the agent decrypts what it reads there (see below) |
 | `FREEHOLD_ZKP_URL` | `https://localhost:8084` | ZKP service endpoint, `https://` only |

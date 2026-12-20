@@ -1,6 +1,7 @@
 """The one set of environment variables the agent reads, and what it refuses."""
 
 import re
+import ssl
 from pathlib import Path
 
 import pytest
@@ -115,9 +116,9 @@ def test_a_cleared_retired_name_counts_as_unset(monkeypatch: pytest.MonkeyPatch)
 
 def test_an_empty_ca_file_means_the_system_store() -> None:
     assert AgentConfig(ca_file="").ca_file is None
-    assert AgentConfig(ca_file="").trust_store() is True
-    assert trust_store(None) is True
-    assert trust_store("") is True
+    for context in (AgentConfig(ca_file="").trust_store(), trust_store(None), trust_store("")):
+        assert context.verify_mode is ssl.CERT_REQUIRED
+        assert context.minimum_version is ssl.TLSVersion.TLSv1_3
 
 
 def test_the_certificate_and_key_come_together(monkeypatch: pytest.MonkeyPatch) -> None:

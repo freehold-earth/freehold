@@ -1,0 +1,14 @@
+# TLS settings for every connection the agent makes or accepts. OpenSSL reads
+# this file when OPENSSL_CONF names it.
+openssl_conf = openssl_init
+
+[openssl_init]
+ssl_conf = ssl_configuration
+
+[ssl_configuration]
+system_default = tls_defaults
+
+[tls_defaults]
+MinProtocol = TLSv1.3
+# Paired classical and ML-KEM key exchanges only, the strongest asked for first.
+Groups = SecP384r1MLKEM1024 / X25519MLKEM768:SecP256r1MLKEM768
