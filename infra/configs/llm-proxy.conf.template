@@ -15,8 +15,13 @@ server {
     client_max_body_size 32m;
     proxy_read_timeout 600s;
 
+    # Docker's own name server. A name in a variable is looked up again as its
+    # answer expires, so the proxy finds a model server that was replaced.
+    resolver 127.0.0.11 valid=10s;
+
     location / {
-        proxy_pass https://model-server:8080;
+        set $model_server model-server;
+        proxy_pass https://$model_server:8080;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_buffering off;
