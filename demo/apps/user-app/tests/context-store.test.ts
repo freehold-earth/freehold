@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Argon2id } from "../src/argon2";
 import {
+  StoreResetError,
   StoreUnreachableError,
   createLockedContextStore,
   openContextStore,
@@ -19,9 +20,10 @@ const fastDerivation: Argon2id = async ({ password, salt }) => {
   return key;
 };
 
-/** The store's entry routes, with its conditional write. */
+/** The store's entry routes, with its conditional write, epoch and reset. */
 class FakeStore {
   entries = new Map<string, { data: string; version: number }>();
+  epoch = 1;
   requests: { method: string; key: string; headers: Headers }[] = [];
   /** Runs once before the next conditional create is answered, as another device would. */
   beforeCreate: (() => void) | null = null;
@@ -31,12 +33,23 @@ class FakeStore {
     const method = init.method ?? "GET";
     const headers = new Headers(init.headers);
     const json = (body: unknown, status = 200) =>
-      new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { "Content-Type": "application/json", "X-Store-Epoch": String(this.epoch) },
+      });
+    const key = decodeURIComponent(url.pathname.replace(/^\/entries\/?/, ""));
+    this.requests.push({ method, key, headers });
+    if (method !== "GET" && headers.get("X-Store-Epoch") !== String(this.epoch)) {
+      return json({ error: "reset" }, 412);
+    }
     if (url.pathname === "/entries") {
+      if (method === "DELETE") {
+        this.entries.clear();
+        this.epoch += 1;
+        return json({ reset: true });
+      }
       return json({ keys: [...this.entries.keys()] });
     }
-    const key = decodeURIComponent(url.pathname.replace("/entries/", ""));
-    this.requests.push({ method, key, headers });
     if (method === "PUT") {
       if (headers.get("If-None-Match") === "*") {
         this.beforeCreate?.();
@@ -140,18 +153,72 @@ describe("openContextStore", () => {
 });
 
 describe("a locked client", () => {
-  it("lists and deletes but does not read or write", async () => {
-    const store = new FakeStore();
+  let store: FakeStore;
+
+  beforeEach(() => {
+    store = new FakeStore();
     vi.stubGlobal("fetch", store.fetch);
-    try {
-      await openContextStore(USER, "a password", fastDerivation);
-      const locked = createLockedContextStore(USER);
-      expect(await locked.listKeys()).toEqual([HEADER_KEY]);
-      await expect(locked.put("k", 1)).rejects.toThrow("locked");
-      expect(await locked.delete(HEADER_KEY)).toBe(true);
-      expect(await locked.listKeys()).toEqual([]);
-    } finally {
-      vi.unstubAllGlobals();
-    }
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("lists and resets but does not read or write", async () => {
+    const unlocked = await openContextStore(USER, "a password", fastDerivation);
+    await unlocked.put("personal/age", { age: 42 });
+    const locked = await createLockedContextStore(USER);
+    expect((await locked.listKeys()).sort()).toEqual([HEADER_KEY, "personal/age"]);
+    await expect(locked.put("k", 1)).rejects.toThrow("locked");
+
+    await locked.reset();
+    expect(await locked.listKeys()).toEqual([]);
+    expect(store.requests.filter((r) => r.method === "DELETE").map((r) => r.key)).toEqual([""]);
+  });
+});
+
+describe("a client that opened the vault before a reset", () => {
+  let store: FakeStore;
+
+  beforeEach(() => {
+    store = new FakeStore();
+    vi.stubGlobal("fetch", store.fetch);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("is refused when it writes or deletes, and the new vault keeps its entries", async () => {
+    const stale = await openContextStore(USER, "a password", fastDerivation);
+    await stale.put("personal/age", { age: 42 });
+
+    await (await createLockedContextStore(USER)).reset();
+    const fresh = await openContextStore(USER, "another", fastDerivation);
+    await fresh.put("personal/age", { age: 7 });
+
+    await expect(stale.put("personal/age", { age: 99 })).rejects.toThrow(StoreResetError);
+    await expect(stale.delete("personal/age")).rejects.toThrow(StoreResetError);
+    expect((await fresh.get<{ age: number }>("personal/age"))?.data).toEqual({ age: 7 });
+  });
+
+  it("reports a refused condition in the same epoch as an ordinary error", async () => {
+    const client = await openContextStore(USER, "a password", fastDerivation);
+    vi.stubGlobal(
+      "fetch",
+      async () =>
+        new Response(JSON.stringify({ error: "precondition failed" }), {
+          status: 412,
+          headers: { "X-Store-Epoch": String(store.epoch) },
+        }),
+    );
+    const failure = await client.put("k", 1).catch((err: unknown) => err);
+    expect(failure).not.toBeInstanceOf(StoreResetError);
+    expect(failure).toMatchObject({ status: 412 });
+  });
+
+  it("refuses a store that does not report its epoch", async () => {
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ error: "Not found" }), { status: 404 }));
+    await expect(openContextStore(USER, "a password", fastDerivation)).rejects.toThrow("epoch");
   });
 });

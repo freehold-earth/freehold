@@ -38,6 +38,15 @@ export class StoreHttpError extends Error {
   }
 }
 
+/** The store refused a change because the vault was reset after this client opened it. */
+export class StoreResetError extends StoreHttpError {
+  override name = "StoreResetError";
+
+  constructor() {
+    super("The vault was reset elsewhere - unlock it again", 412);
+  }
+}
+
 /** The store gave no answer: it is down, or the network is. */
 export class StoreUnreachableError extends Error {
   override name = "StoreUnreachableError";
@@ -52,18 +61,36 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
   }
 }
 
+const EPOCH_HEADER = "X-Store-Epoch";
+
+/**
+ * The epoch a store's answer reports: the value that names its contents since the last reset.
+ *
+ * @throws Error when the answer carries none.
+ */
+function epochOf(res: Response): string {
+  const epoch = res.headers.get(EPOCH_HEADER);
+  if (!epoch) {
+    throw new Error("The context store did not report its epoch");
+  }
+  return epoch;
+}
+
 export class ContextStoreClient {
   private userId: string;
   private entryKey: CryptoKey | null;
+  private epoch: string;
 
   /**
    * Create a context store client
    * @param userId - Identifies the user/device
-   * @param entryKey - The vault's entry key, or null for a client that only lists and deletes
+   * @param entryKey - The vault's entry key, or null for a client that only lists and resets
+   * @param epoch - The store's epoch, from the answer that gave this client its vault
    */
-  constructor(userId: string, entryKey: CryptoKey | null) {
+  constructor(userId: string, entryKey: CryptoKey | null, epoch: string) {
     this.userId = userId;
     this.entryKey = entryKey;
+    this.epoch = epoch;
   }
 
   private key(): CryptoKey {
@@ -84,11 +111,22 @@ export class ContextStoreClient {
     });
 
     if (!res.ok) {
+      if (res.status === 412 && res.headers.get(EPOCH_HEADER) !== this.epoch) {
+        throw new StoreResetError();
+      }
       const error = await res.json().catch(() => ({ error: "Unknown error" }));
       throw new StoreHttpError(error.error || `HTTP ${res.status}`, res.status);
     }
 
     return res.json();
+  }
+
+  /** Send a request that changes the store, naming the epoch this client read. */
+  private change<T>(path: string, options: RequestInit): Promise<T> {
+    return this.fetch<T>(path, {
+      ...options,
+      headers: { ...options.headers, [EPOCH_HEADER]: this.epoch },
+    });
   }
 
   /**
@@ -134,7 +172,7 @@ export class ContextStoreClient {
     const plaintext = JSON.stringify(data);
     const encryptedData = await encryptEntry(plaintext, this.key(), key);
 
-    const entry = await this.fetch<StoredEntry>(`/entries/${encodeURIComponent(key)}`, {
+    const entry = await this.change<StoredEntry>(`/entries/${encodeURIComponent(key)}`, {
       method: "PUT",
       body: JSON.stringify({ encrypted_data: encryptedData }),
     });
@@ -152,10 +190,19 @@ export class ContextStoreClient {
    * Delete a value from the context store
    */
   async delete(key: string): Promise<boolean> {
-    const result = await this.fetch<{ deleted: boolean }>(`/entries/${encodeURIComponent(key)}`, {
+    const result = await this.change<{ deleted: boolean }>(`/entries/${encodeURIComponent(key)}`, {
       method: "DELETE",
     });
     return result.deleted;
+  }
+
+  /**
+   * Remove every entry, the vault header included, in one step.
+   *
+   * NOTE: This client and every other one opened before the reset are refused afterwards.
+   */
+  async reset(): Promise<void> {
+    await this.change<{ reset: boolean }>("/entries", { method: "DELETE" });
   }
 
   /**
@@ -173,7 +220,7 @@ export class ContextStoreClient {
    * Apply a sync update from another device
    */
   async applySyncUpdate(update: string): Promise<void> {
-    await this.fetch<{ applied: boolean }>("/sync/apply", {
+    await this.change<{ applied: boolean }>("/sync/apply", {
       method: "POST",
       body: JSON.stringify({ update }),
     });
@@ -189,24 +236,28 @@ export class ContextStoreClient {
 }
 
 /**
- * A client that can list and delete entries but holds no key, for a vault
- * that is being cleared.
+ * A client that can list and reset but holds no key, for a vault that is being cleared.
  */
-export function createLockedContextStore(userId: string): ContextStoreClient {
-  return new ContextStoreClient(userId, null);
+export async function createLockedContextStore(userId: string): Promise<ContextStoreClient> {
+  const res = await request("/entries", { headers: { "X-User-ID": userId } });
+  if (!res.ok) throw new StoreHttpError(`HTTP ${res.status}`, res.status);
+  return new ContextStoreClient(userId, null, epochOf(res));
 }
 
-/** The stored vault header and its version, or null when the user has no vault. */
-async function storedHeader(
-  userId: string,
-): Promise<{ header: string; version: number } | null> {
+/** What the store holds for a user: its epoch, and the vault header when there is one. */
+interface StoredVault {
+  epoch: string;
+  header: string | null;
+}
+
+async function storedVault(userId: string): Promise<StoredVault> {
   const res = await request(`/entries/${encodeURIComponent(HEADER_KEY)}`, {
     headers: { "X-User-ID": userId },
   });
-  if (res.status === 404) return null;
+  if (res.status === 404) return { epoch: epochOf(res), header: null };
   if (!res.ok) throw new StoreHttpError(`HTTP ${res.status}`, res.status);
   const entry = (await res.json()) as StoredEntry;
-  return { header: entry.encrypted_data, version: entry.version };
+  return { epoch: epochOf(res), header: entry.encrypted_data };
 }
 
 /**
@@ -220,27 +271,33 @@ export async function openContextStore(
   password: string,
   argon2id: Argon2id = argon2idInWorker,
 ): Promise<ContextStoreClient> {
-  const existing = await storedHeader(userId);
-  if (existing !== null) {
-    return new ContextStoreClient(userId, await openVault(existing.header, password, argon2id));
+  const existing = await storedVault(userId);
+  if (existing.header !== null) {
+    const entryKey = await openVault(existing.header, password, argon2id);
+    return new ContextStoreClient(userId, entryKey, existing.epoch);
   }
   const { header, entryKey } = await createVault(password, argon2id);
   const res = await request(`/entries/${encodeURIComponent(HEADER_KEY)}`, {
     method: "PUT",
     // The write succeeds only if no header exists, so a vault is never replaced.
-    headers: { "Content-Type": "application/json", "X-User-ID": userId, "If-None-Match": "*" },
+    headers: {
+      "Content-Type": "application/json",
+      "X-User-ID": userId,
+      [EPOCH_HEADER]: existing.epoch,
+      "If-None-Match": "*",
+    },
     body: JSON.stringify({ encrypted_data: header }),
   });
   if (res.ok) {
-    return new ContextStoreClient(userId, entryKey);
+    return new ContextStoreClient(userId, entryKey, existing.epoch);
   }
   if (res.status !== 412) {
     throw new StoreHttpError(`HTTP ${res.status}`, res.status);
   }
   // Another device created the vault first; open that one.
-  const created = await storedHeader(userId);
-  if (created === null) {
+  const created = await storedVault(userId);
+  if (created.header === null) {
     throw new Error("The vault header could not be stored");
   }
-  return new ContextStoreClient(userId, await openVault(created.header, password, argon2id));
+  return new ContextStoreClient(userId, await openVault(created.header, password, argon2id), created.epoch);
 }

@@ -5,11 +5,12 @@ import type {
   RootIdentity,
 } from "./types";
 import {
+  StoreResetError,
   createLockedContextStore,
   openContextStore,
   type ContextStoreClient,
 } from "./context-store";
-import { clearVault, loadProfile, saveProfile } from "./profile";
+import { loadProfile, saveProfile } from "./profile";
 import { unlockFailure } from "./unlockFailure";
 import { API_URL, apiErrorMessage } from "./api";
 import { AskBox } from "./AskBox";
@@ -252,13 +253,13 @@ function App() {
     }
   };
 
-  // Reset vault - clear all encrypted data and start fresh. Deleting needs
+  // Reset vault - clear all encrypted data and start fresh. A reset needs
   // no key, so a locked client serves; nothing is decrypted.
   const handleResetVault = async () => {
     setContextLoading(true);
     try {
-      const store = createLockedContextStore(DEMO_USER_ID);
-      await clearVault(store); // every key, whatever its name; a policy must not outlive its owner
+      const store = await createLockedContextStore(DEMO_USER_ID);
+      await store.reset(); // every key, whatever its name; a policy must not outlive its owner
       setAuthorizations([]);
       setPolicies([]);
       setCurrentEphemeralDID(null);
@@ -283,7 +284,7 @@ function App() {
         await saveProfile(contextStoreRef.current, newContext);
       } catch (err) {
         console.error("Failed to save context:", err);
-        setError("Failed to save to encrypted store");
+        setError(err instanceof StoreResetError ? err.message : "Failed to save to encrypted store");
       }
     }
   };

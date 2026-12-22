@@ -136,9 +136,22 @@ A header that is lost or replaced makes every entry in the vault unreadable. A c
 - **Creating a vault:** the client first reads `.vault/header`. If there is none, it writes one with `If-None-Match: *`, so the write succeeds only if no header exists. If the store answers `412 Precondition Failed`, another client created the vault first: the client reads that header and opens it.
 - **Changing the password:** the client writes the new header with `If-Match` carrying the version it read in quotes, such as `If-Match: "3"`, so the write succeeds only if the header has not changed since.
 
-NOTE: A store's version for a key starts again at 1 when the key is deleted and written again. A client that read a header before the vault was reset and created again can therefore pass the `If-Match` check with a stale version. No client changes a password yet. One that does must also confirm that the header it replaces is the one it read.
+### Resetting a vault, and the store's epoch
 
-NOTE: The store's device sync does not apply these conditions. Two devices that each create a vault before they have synced produce two headers, and only one survives. A device must fetch the header from the store before it creates one.
+An end-user who has lost the password resets the vault: every entry and the header are removed, and a new vault can be created. A client that opened the vault before the reset still holds the old vault key. If it could still write, it would leave entries the new vault cannot open and replace ones it can.
+
+The store prevents this with an **epoch**: one value per end-user that names the store's contents since the last reset. A reset replaces the epoch with a value that has not been used before.
+
+- **Reading the epoch.** Every answer about an end-user's store carries the epoch in the `X-Store-Epoch` response header, a refusal included. A client keeps the epoch from the answer that gave it the header it opened, or from the `404` that told it there is none.
+- **Changing the store.** Every request that changes the store names that epoch in the `X-Store-Epoch` request header: a write, a delete, a reset and a sync update. The store answers `428 Precondition Required` when the header is missing and `412 Precondition Failed` when it is not the current epoch. A `412` whose epoch differs from the client's own means the vault was reset: the client must discard its keys and unlock again.
+- **Resetting.** `DELETE /entries` removes every entry and the header and starts a new epoch, as one step.
+- **Reserved keys.** The store refuses to delete a single entry under `.vault/`, with `403 Forbidden`. A header is removed only by a reset, so it never goes without the epoch changing.
+
+A store's version for a key starts again at 1 when the key is written after a reset. The epoch covers this: a client that read a header before the reset names the old epoch, so its `If-Match` is never compared.
+
+### Device sync
+
+A sync update names the epoch like any other change. The store refuses, with `409 Conflict`, an update that would change or remove an entry under `.vault/` that it already holds, and applies none of that update. A device that has no header takes the store's header by sync before it creates a vault.
 
 ## Entries
 
@@ -259,4 +272,3 @@ A wrong password and a damaged header cannot be told apart. Both make the same a
 - **A second secret.** A device-held secret mixed into the password key, so that a copy of the header alone is not enough to guess passwords.
 - **Hardware key storage.** Keeping the vault key in a secure enclave or TPM.
 - **Rollback protection.** Detecting a store that returns an older version of an entry.
-- **Device sync.** Applying the header's write conditions to updates that arrive by sync.
