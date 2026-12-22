@@ -96,6 +96,9 @@ docker compose --profile standalone up
 
 # Development mode (hot reload)
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+
+# llama-server on an NVIDIA GPU (see "LLM runtime")
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml up
 ```
 
 ### Moving a local Midnight chain from Ledger 8 to Ledger 9
@@ -131,6 +134,7 @@ Key settings:
 - `MODELS_DIR` - Host directory of GGUF model files, mounted into llama-server at `/models`
 - `MODEL_FILE` - GGUF file inside `MODELS_DIR` that llama-server loads
 - `LLM_CONTEXT_LENGTH` - Context window llama-server starts with (default 4096)
+- `LLM_GPU_LAYERS` - With `docker-compose.gpu.yml` only: how many of the model's layers go to the GPU (default all)
 - `LLAMA_SERVER_PORT` - Host port for llama-server, bound to loopback only (default 8090; 8080 is the Cardano devnet API on the host)
 - `COMPOSE_PROFILES` - `llm` (default) starts llama-server; empty leaves it out
 - `FREEHOLD_LLM_API_KEY` - Bearer token llama-server requires; `setup.sh` generates `secrets/llama-api-key` for the server and writes the same value here
@@ -203,6 +207,7 @@ docker compose logs -f agent
 infra/
 ├── docker-compose.yml          # Main orchestration
 ├── docker-compose.dev.yml      # Development overrides
+├── docker-compose.gpu.yml      # llama-server on an NVIDIA GPU
 ├── services/
 │   ├── cardano/                # Cardano node config
 │   │   └── config/
@@ -238,6 +243,20 @@ services:
     environment:
       - FREEHOLD_CA_FILE=/run/ca-bundle.crt
 ```
+
+#### Running the model on an NVIDIA GPU
+
+The default image is llama.cpp's CPU build. `docker-compose.gpu.yml` swaps in the CUDA build of the same release and gives the container the host's NVIDIA GPUs:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml up
+```
+
+The host needs an NVIDIA driver and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html). Nothing else changes: the proxy, its paired key exchange, the certificate, the bearer token and the health check are the same.
+
+Every layer goes to the GPU by default, so the model file has to fit in the card's memory along with the context. For a larger model, set `LLM_GPU_LAYERS` to the number of layers the card can hold; the rest run on the CPU. As a measure of the difference, a 27B model at 4-bit quantization (a 16.8 GB file) generated about 43 tokens per second on a 24 GB RTX 4090 and about 3 on the same machine's CPU.
+
+When the llama.cpp build number in `docker-compose.yml` changes, change it in `docker-compose.gpu.yml` too.
 
 ### TLS on every link
 

@@ -1,0 +1,19 @@
+# Runs llama-server on an NVIDIA GPU - use with:
+# docker compose -f docker-compose.yml -f docker-compose.gpu.yml up
+#
+# The host needs the NVIDIA Container Toolkit.
+# NOTE: The build number must match the image in docker-compose.yml.
+
+services:
+  llama-server:
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda-b12063
+    environment:
+      # Layers that do not fit in the card's memory stay on the CPU.
+      - LLAMA_ARG_N_GPU_LAYERS=${LLM_GPU_LAYERS:-999}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
