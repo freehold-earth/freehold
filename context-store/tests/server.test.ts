@@ -487,7 +487,7 @@ describe.skipIf(!hasTools())("the store over TLS", () => {
     expect(header.status).toBe(201)
 
     /** An update from a device that holds the store's state and then sets `key`. */
-    const updateSetting = async (key: string, data: string) => {
+    const updateSetting = async (key: string, data: string, version = 9) => {
       const full = await request("POST", "/sync", user, "{}")
       const device = new Y.Doc()
       Y.applyUpdate(
@@ -497,7 +497,7 @@ describe.skipIf(!hasTools())("the store over TLS", () => {
       device.getMap("entries").set(key, {
         encrypted_data: data,
         updated_at: new Date().toISOString(),
-        version: 9,
+        version,
       })
       return JSON.stringify({
         update: Buffer.from(Y.encodeStateAsUpdate(device)).toString("base64"),
@@ -517,6 +517,14 @@ describe.skipIf(!hasTools())("the store over TLS", () => {
       encrypted_data: "mine",
       version: 1,
     })
+
+    // The same data under a later version would still move the entry's version.
+    const renumbering = await apply(
+      current,
+      await updateSetting(".vault/header", "mine"),
+    )
+    expect(renumbering.status).toBe(409)
+    expect(JSON.parse((await stored(".vault/header")).body).version).toBe(1)
 
     const stale = await apply(
       { "X-Store-Epoch": "0".repeat(32) },

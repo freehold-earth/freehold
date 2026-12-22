@@ -248,8 +248,13 @@ class UserStorage {
     const incoming = merged.getMap("entries")
     for (const key of this.keys()) {
       if (!key.startsWith(RESERVED_PREFIX)) continue
-      const theirs = incoming.get(key) as { encrypted_data: string } | undefined
-      if (theirs?.encrypted_data !== this.get(key)?.encrypted_data) {
+      const theirs = incoming.get(key) as Partial<StoredEntry> | undefined
+      const ours = this.get(key)
+      if (
+        theirs?.encrypted_data !== ours?.encrypted_data ||
+        theirs?.version !== ours?.version ||
+        theirs?.updated_at !== ours?.updated_at
+      ) {
         merged.destroy()
         throw new ReservedEntry("The update would change a reserved entry")
       }
