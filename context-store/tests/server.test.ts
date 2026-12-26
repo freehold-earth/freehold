@@ -5,7 +5,13 @@
  */
 
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs"
 import type { IncomingHttpHeaders } from "node:http"
 import * as https from "node:https"
 import { tmpdir } from "node:os"
@@ -608,6 +614,18 @@ describe.skipIf(!hasTools())("the store over TLS", () => {
       expect(refused.status).toBe(400)
       expect(refused.headers["x-store-epoch"]).toBe(epoch)
     }
+  })
+
+  it("answers an allowed page with an error it can read when a user's store does not open", async () => {
+    mkdirSync(dataDir, { recursive: true })
+    writeFileSync(path.join(dataDir, "damaged.db"), "not a database")
+    const reply = await request("GET", "/entries", {
+      "X-User-ID": "damaged",
+      Origin: ALLOWED,
+    })
+    expect(reply.status).toBe(500)
+    expect(reply.headers["access-control-allow-origin"]).toBe(ALLOWED)
+    expect(JSON.parse(reply.body)).toHaveProperty("error")
   })
 
   it("never takes a wildcard, nor an origin that is not https://", () => {

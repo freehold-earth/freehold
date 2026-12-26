@@ -628,10 +628,11 @@ export function createApp(options: AppOptions): App {
       sendError("Not found", 404)
       return
     }
-    const storage = getStorage(userId)
-    opened = storage
 
     try {
+      const storage = getStorage(userId)
+      opened = storage
+
       // GET /entries - List all keys
       if (pathname === "/entries" && method === "GET") {
         sendJson({ keys: storage.keys() })
