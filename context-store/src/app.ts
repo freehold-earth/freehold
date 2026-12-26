@@ -245,21 +245,17 @@ class UserStorage {
     const merged = new Y.Doc()
     Y.applyUpdate(merged, Y.encodeStateAsUpdate(this.doc))
     Y.applyUpdate(merged, update)
-    const incoming = merged.getMap("entries")
-    for (const key of this.keys()) {
-      if (!key.startsWith(RESERVED_PREFIX)) continue
-      const theirs = incoming.get(key) as Partial<StoredEntry> | undefined
-      const ours = this.get(key)
-      if (
-        theirs?.encrypted_data !== ours?.encrypted_data ||
-        theirs?.version !== ours?.version ||
-        theirs?.updated_at !== ours?.updated_at
-      ) {
-        merged.destroy()
-        throw new ReservedEntry("The update would change a reserved entry")
-      }
-    }
+    const before = this.doc.getMap("entries")
+    const after = merged.getMap("entries")
+    const changed = this.keys().some(
+      (key) =>
+        key.startsWith(RESERVED_PREFIX) &&
+        JSON.stringify(after.get(key)) !== JSON.stringify(before.get(key)),
+    )
     merged.destroy()
+    if (changed) {
+      throw new ReservedEntry("The update would change a reserved entry")
+    }
 
     Y.applyUpdate(this.doc, update)
     this.saveCRDTState()
@@ -375,6 +371,12 @@ class RequestTooLarge extends Error {
 class BadRequest extends Error {}
 
 const EPOCH_HEADER = "x-store-epoch"
+
+const SYNC_PATHS: ReadonlySet<string> = new Set([
+  "/sync",
+  "/sync/apply",
+  "/sync/state",
+])
 
 /** A change that did not name the epoch it was made against. */
 class EpochRequired extends Error {
@@ -559,8 +561,9 @@ export function createApp(options: AppOptions): App {
       cors["Access-Control-Expose-Headers"] = "X-Store-Epoch"
     }
 
-    // Every answer about a user's store says which epoch it is at, a refusal
-    // included, so a client can tell a reset from any other failure.
+    // Every answer from one of the store's paths says which epoch the user's
+    // store is at, a refusal included, so a client can tell a reset from any
+    // other failure.
     let opened: UserStorage | undefined
     const epochHeader = (): Record<string, string> =>
       opened === undefined ? {} : { "X-Store-Epoch": opened.epoch() }
@@ -615,21 +618,25 @@ export function createApp(options: AppOptions): App {
       )
       return
     }
-    // Opened by the route that needs it, so an unknown path opens nothing.
-    const store = () => {
-      opened = getStorage(userId)
-      return opened
+    // A path that is not the store's opens nothing.
+    const entryMatch = pathname.match(/^\/entries\/(.+)$/)
+    if (
+      pathname !== "/entries" &&
+      entryMatch === null &&
+      !SYNC_PATHS.has(pathname)
+    ) {
+      sendError("Not found", 404)
+      return
     }
+    const storage = getStorage(userId)
+    opened = storage
 
     try {
       // GET /entries - List all keys
       if (pathname === "/entries" && method === "GET") {
-        sendJson({ keys: store().keys() })
+        sendJson({ keys: storage.keys() })
         return
       }
-
-      // Match /entries/:key routes
-      const entryMatch = pathname.match(/^\/entries\/(.+)$/)
 
       // GET /entries/:key - Get a specific entry
       if (entryMatch && method === "GET") {
@@ -638,7 +645,7 @@ export function createApp(options: AppOptions): App {
           sendError("Malformed key")
           return
         }
-        const entry = store().get(key)
+        const entry = storage.get(key)
         if (entry) {
           sendJson(entry)
         } else {
@@ -659,7 +666,7 @@ export function createApp(options: AppOptions): App {
           sendError("Missing 'encrypted_data' field")
           return
         }
-        const result = store().put(key, body.encrypted_data, {
+        const result = storage.put(key, body.encrypted_data, {
           epoch: epochOf(req),
           condition: writeCondition(req),
         })
@@ -678,14 +685,14 @@ export function createApp(options: AppOptions): App {
           sendError("Malformed key")
           return
         }
-        const deleted = store().delete(key, epochOf(req))
+        const deleted = storage.delete(key, epochOf(req))
         sendJson({ deleted })
         return
       }
 
       // DELETE /entries - Reset: remove everything and start a new epoch
       if (pathname === "/entries" && method === "DELETE") {
-        store().reset(epochOf(req))
+        storage.reset(epochOf(req))
         sendJson({ reset: true })
         return
       }
@@ -703,10 +710,10 @@ export function createApp(options: AppOptions): App {
           } catch {
             throw new BadRequest("Invalid state vector")
           }
-          update = store().getUpdatesSince(stateVector)
+          update = storage.getUpdatesSince(stateVector)
         } else {
           // Get full state: everything since an empty document's state vector.
-          update = store().getUpdatesSince(Y.encodeStateVector(new Y.Doc()))
+          update = storage.getUpdatesSince(Y.encodeStateVector(new Y.Doc()))
         }
 
         sendJson({
@@ -717,7 +724,6 @@ export function createApp(options: AppOptions): App {
 
       // POST /sync/apply - Apply a sync update from another device
       if (pathname === "/sync/apply" && method === "POST") {
-        const storage = store()
         const epoch = epochOf(req)
         const body = await parseBody(req)
         if (!body.update) {
@@ -739,7 +745,7 @@ export function createApp(options: AppOptions): App {
 
       // GET /sync/state - Get state vector for sync negotiation
       if (pathname === "/sync/state" && method === "GET") {
-        const stateVector = store().getStateVector()
+        const stateVector = storage.getStateVector()
         sendJson({
           state_vector: Buffer.from(stateVector).toString("base64"),
         })

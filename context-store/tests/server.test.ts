@@ -5,13 +5,14 @@
  */
 
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdtempSync, readFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs"
 import type { IncomingHttpHeaders } from "node:http"
 import * as https from "node:https"
 import { tmpdir } from "node:os"
 import * as path from "node:path"
 import * as tls from "node:tls"
 import { fileURLToPath } from "node:url"
+import Database from "better-sqlite3"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import * as Y from "yjs"
 import { type App, createApp, parseOrigins } from "../src/app.js"
@@ -539,6 +540,74 @@ describe.skipIf(!hasTools())("the store over TLS", () => {
     expect(
       JSON.parse((await stored(".vault/header")).body).encrypted_data,
     ).toBe("mine")
+  })
+
+  it("applies a device's update when a reserved entry is missing from the sync state", async () => {
+    // A store that stopped after saving the header and before saving its sync state.
+    mkdirSync(dataDir, { recursive: true })
+    const db = new Database(path.join(dataDir, "interrupted.db"))
+    db.exec(`
+      CREATE TABLE entries (
+        key TEXT PRIMARY KEY,
+        encrypted_data TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        version INTEGER NOT NULL
+      );
+      INSERT INTO entries VALUES ('.vault/header', 'mine', 't', 't', 1);
+    `)
+    db.close()
+    const user = { "X-User-ID": "interrupted" }
+    const current = { "X-Store-Epoch": await epochOf(user) }
+    const updateSetting = (key: string) => {
+      const device = new Y.Doc()
+      device.getMap("entries").set(key, {
+        encrypted_data: "theirs",
+        updated_at: "t",
+        version: 9,
+      })
+      return JSON.stringify({
+        update: Buffer.from(Y.encodeStateAsUpdate(device)).toString("base64"),
+      })
+    }
+    const apply = (key: string) =>
+      request(
+        "POST",
+        "/sync/apply",
+        { ...user, ...current },
+        updateSetting(key),
+      )
+    const stored = async (key: string) =>
+      JSON.parse(
+        (await request("GET", `/entries/${encodeURIComponent(key)}`, user))
+          .body,
+      ).encrypted_data
+
+    expect((await apply("k")).status).toBe(200)
+    expect(await stored("k")).toBe("theirs")
+    expect((await apply(".vault/header")).status).toBe(409)
+    expect(await stored(".vault/header")).toBe("mine")
+  })
+
+  it("names the epoch when it refuses a malformed request about a user's store", async () => {
+    const user = { "X-User-ID": "validated" }
+    const epoch = await epochOf(user)
+    const current = { ...user, "X-Store-Epoch": epoch }
+    for (const refused of [
+      await request("PUT", "/entries/k", current, "{}"),
+      await request("PUT", "/entries/k", current, "{not json"),
+      await request("GET", "/entries/%E0%A4%A", user),
+      await request("POST", "/sync/apply", current, "{}"),
+      await request(
+        "POST",
+        "/sync",
+        user,
+        JSON.stringify({ state_vector: "Zm9vYmFy" }),
+      ),
+    ]) {
+      expect(refused.status).toBe(400)
+      expect(refused.headers["x-store-epoch"]).toBe(epoch)
+    }
   })
 
   it("never takes a wildcard, nor an origin that is not https://", () => {
