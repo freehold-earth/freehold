@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { StoreHttpError, StoreUnreachableError } from "../src/context-store";
+import { StoreHttpError, StoreResetError, StoreUnreachableError } from "../src/context-store";
 import { VaultFormatError, VaultOldFormatError, VaultOpenError } from "../src/crypto";
 import { unlockFailure } from "../src/unlockFailure";
 
@@ -25,6 +25,14 @@ describe("unlockFailure", () => {
     for (const err of [new StoreUnreachableError("down"), new StoreHttpError("HTTP 500", 500)]) {
       expect(unlockFailure(err)).toMatchObject({ offerReset: false, continueOffline: true });
     }
+  });
+
+  it("keeps the unlock screen up when the vault was reset while it was being opened", () => {
+    expect(unlockFailure(new StoreResetError())).toEqual({
+      message: "The vault was reset elsewhere - unlock it again",
+      offerReset: false,
+      continueOffline: false,
+    });
   });
 
   it("keeps the unlock screen up for anything unexpected", () => {

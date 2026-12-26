@@ -162,6 +162,24 @@ function App() {
   // DIDs whose record was taken back, so a load still in flight cannot restore them.
   const undoneDidsRef = useRef(new Set<string>());
 
+  // The vault this session opened is gone, so nothing here can be saved and
+  // what is on screen belongs to it. Back to the unlock form, holding none of it.
+  const lockAfterReset = () => {
+    contextStoreRef.current = null;
+    setContextStoreStatus("unknown");
+    setAgentVault("unknown");
+    setContext(defaultContext);
+    setRootIdentity(null);
+    setPolicies([]);
+    setAuthorizations([]);
+    setCurrentEphemeralDID(null);
+    undoneDidsRef.current.clear();
+    setUnlockPassword("");
+    setShowResetOption(false);
+    setUnlockError(new StoreResetError().message);
+    setIsUnlocked(false);
+  };
+
   // Handle vault unlock
   const handleUnlock = async () => {
     if (!unlockPassword) {
@@ -175,6 +193,7 @@ function App() {
     try {
       // Open the vault with the user's password, creating it on first use
       const store = await openContextStore(DEMO_USER_ID, unlockPassword);
+      store.onReset(lockAfterReset);
       contextStoreRef.current = store;
 
       // Try to load the existing profile, one entry per scope
@@ -284,7 +303,7 @@ function App() {
         await saveProfile(contextStoreRef.current, newContext);
       } catch (err) {
         console.error("Failed to save context:", err);
-        setError(err instanceof StoreResetError ? err.message : "Failed to save to encrypted store");
+        setError("Failed to save to encrypted store");
       }
     }
   };

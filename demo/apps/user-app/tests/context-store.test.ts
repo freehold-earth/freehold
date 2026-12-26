@@ -199,7 +199,22 @@ describe("a client that opened the vault before a reset", () => {
 
     await expect(stale.put("personal/age", { age: 99 })).rejects.toThrow(StoreResetError);
     await expect(stale.delete("personal/age")).rejects.toThrow(StoreResetError);
+    await expect(stale.get("personal/age")).rejects.toThrow(StoreResetError);
+    await expect(stale.listKeys()).rejects.toThrow(StoreResetError);
     expect((await fresh.get<{ age: number }>("personal/age"))?.data).toEqual({ age: 7 });
+  });
+
+  it("tells its listener once, whichever change is refused first", async () => {
+    const stale = await openContextStore(USER, "a password", fastDerivation);
+    const told = vi.fn();
+    stale.onReset(told);
+    await stale.put("personal/age", { age: 42 });
+    expect(told).not.toHaveBeenCalled();
+
+    await (await createLockedContextStore(USER)).reset();
+    await expect(stale.delete("personal/age")).rejects.toThrow(StoreResetError);
+    await expect(stale.put("personal/age", { age: 99 })).rejects.toThrow(StoreResetError);
+    expect(told).toHaveBeenCalledTimes(1);
   });
 
   it("reports a refused condition in the same epoch as an ordinary error", async () => {

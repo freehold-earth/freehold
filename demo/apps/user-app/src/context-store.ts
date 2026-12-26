@@ -38,12 +38,12 @@ export class StoreHttpError extends Error {
   }
 }
 
-/** The store refused a change because the vault was reset after this client opened it. */
-export class StoreResetError extends StoreHttpError {
+/** The store's answer shows that the vault was reset after this client opened it. */
+export class StoreResetError extends Error {
   override name = "StoreResetError";
 
   constructor() {
-    super("The vault was reset elsewhere - unlock it again", 412);
+    super("The vault was reset elsewhere - unlock it again");
   }
 }
 
@@ -80,6 +80,7 @@ export class ContextStoreClient {
   private userId: string;
   private entryKey: CryptoKey | null;
   private epoch: string;
+  private resetListener: (() => void) | null = null;
 
   /**
    * Create a context store client
@@ -93,6 +94,15 @@ export class ContextStoreClient {
     this.epoch = epoch;
   }
 
+  /**
+   * Register what to do when the store reports that the vault was reset after this client opened it.
+   *
+   * The listener runs once, before the refused call rejects with a StoreResetError.
+   */
+  onReset(listener: () => void): void {
+    this.resetListener = listener;
+  }
+
   private key(): CryptoKey {
     if (this.entryKey === null) {
       throw new Error("The vault is locked");
@@ -100,6 +110,11 @@ export class ContextStoreClient {
     return this.entryKey;
   }
 
+  /**
+   * Send a request and return the answer's JSON.
+   *
+   * @throws StoreResetError when the answer names an epoch other than this client's.
+   */
   private async fetch<T>(path: string, options?: RequestInit): Promise<T> {
     const res = await request(path, {
       ...options,
@@ -110,10 +125,15 @@ export class ContextStoreClient {
       },
     });
 
+    // An answer without the header is not the store's word on the epoch, so it is not a reset.
+    const epoch = res.headers.get(EPOCH_HEADER);
+    if (epoch !== null && epoch !== this.epoch) {
+      const listener = this.resetListener;
+      this.resetListener = null;
+      listener?.();
+      throw new StoreResetError();
+    }
     if (!res.ok) {
-      if (res.status === 412 && res.headers.get(EPOCH_HEADER) !== this.epoch) {
-        throw new StoreResetError();
-      }
       const error = await res.json().catch(() => ({ error: "Unknown error" }));
       throw new StoreHttpError(error.error || `HTTP ${res.status}`, res.status);
     }
@@ -199,10 +219,16 @@ export class ContextStoreClient {
   /**
    * Remove every entry, the vault header included, in one step.
    *
-   * NOTE: This client and every other one opened before the reset are refused afterwards.
+   * NOTE: Every other client opened before the reset is refused afterwards.
    */
   async reset(): Promise<void> {
-    await this.change<{ reset: boolean }>("/entries", { method: "DELETE" });
+    const res = await request("/entries", {
+      method: "DELETE",
+      headers: { "X-User-ID": this.userId, [EPOCH_HEADER]: this.epoch },
+    });
+    if (res.status === 412) throw new StoreResetError();
+    if (!res.ok) throw new StoreHttpError(`HTTP ${res.status}`, res.status);
+    this.epoch = epochOf(res);
   }
 
   /**

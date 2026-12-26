@@ -143,7 +143,7 @@ An end-user who has lost the password resets the vault: every entry and the head
 The store prevents this with an **epoch**: one value per end-user that names the store's contents since the last reset. A reset replaces the epoch with a value that has not been used before.
 
 - **Reading the epoch.** Every answer about an end-user's store carries the epoch in the `X-Store-Epoch` response header, a refusal included. A client keeps the epoch from the answer that gave it the header it opened, or from the `404` that told it there is none.
-- **Changing the store.** Every request that changes the store names that epoch in the `X-Store-Epoch` request header: a write, a delete, a reset and a sync update. The store answers `428 Precondition Required` when the header is missing and `412 Precondition Failed` when it is not the current epoch. A `412` whose epoch differs from the client's own means the vault was reset: the client must discard its keys and unlock again.
+- **Changing the store.** Every request that changes the store names that epoch in the `X-Store-Epoch` request header: a write, a delete, a reset and a sync update. The store answers `428 Precondition Required` when the header is missing and `412 Precondition Failed` when it is not the current epoch. An answer that names an epoch other than the client's own, to a read as well as to a change, means the vault was reset: the client must discard its keys and unlock again.
 - **Resetting.** `DELETE /entries` removes every entry and the header and starts a new epoch, as one step.
 - **Reserved keys.** The store refuses to delete a single entry under `.vault/`, with `403 Forbidden`. A header is removed only by a reset, so it never goes without the epoch changing.
 
