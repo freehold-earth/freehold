@@ -454,6 +454,9 @@ function App() {
         },
       },
     );
+    // The write can resolve just as another call learns of a reset; the record
+    // then belongs to the vault that is gone, and the approval must not go ahead.
+    if (contextStoreRef.current !== store) throw new StoreResetError();
     setAuthorizations((current) => [issued.record, ...current]);
     setNotice(null);
     // If the agent never acts on the request the record would only clutter
@@ -468,6 +471,7 @@ function App() {
         setNotice("An authorization record for a verification that did not go ahead could not be removed");
         return;
       }
+      if (contextStoreRef.current !== store) return;
       undoneDidsRef.current.add(issued.did);
       setAuthorizations((current) => current.filter((r) => r.ephemeralDid !== issued.did));
     };
