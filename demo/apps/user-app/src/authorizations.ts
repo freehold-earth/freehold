@@ -31,6 +31,7 @@ import {
   serializeAuthorizationRecord,
 } from "@freehold-earth/identity";
 import type { RootIdentity } from "./types";
+import { StoreResetError } from "./context-store";
 
 export const AUTHORIZATION_KEY_PREFIX = "identity/authorizations/";
 
@@ -153,6 +154,9 @@ export async function deleteAuthorization(store: AuthorizationStore, key: string
  * Every stored record, newest first. A value that is not a record, or one
  * that cannot be read or decrypted, is skipped with a warning so the rest
  * still list; only the listing itself failing rejects.
+ *
+ * @throws StoreResetError when a read reports that the vault was reset, since
+ *   the records already read belong to the vault that is gone.
  */
 export async function listAuthorizations(
   store: AuthorizationStore,
@@ -161,6 +165,9 @@ export async function listAuthorizations(
   const results = await Promise.allSettled(keys.map((key) => store.get<unknown>(key)));
   const records: SerializedAuthorizationRecord[] = [];
   results.forEach((result, i) => {
+    if (result.status === "rejected" && result.reason instanceof StoreResetError) {
+      throw result.reason;
+    }
     if (result.status === "rejected") {
       console.warn("Skipping %s: could not be read", keys[i], result.reason);
     } else if (result.value && isRecord(result.value.data)) {

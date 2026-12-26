@@ -176,6 +176,8 @@ function App() {
     undoneDidsRef.current.clear();
     setUnlockPassword("");
     setShowResetOption(false);
+    setError(null);
+    setNotice(null);
     setUnlockError(new StoreResetError().message);
     setIsUnlocked(false);
   };
@@ -195,6 +197,9 @@ function App() {
       const store = await openContextStore(DEMO_USER_ID, unlockPassword);
       store.onReset(lockAfterReset);
       contextStoreRef.current = store;
+      // False once this session has ended, so a call that was still running
+      // cannot put the old vault's data or its failure back on screen.
+      const open = () => contextStoreRef.current === store;
 
       // Try to load the existing profile, one entry per scope
       const stored = await loadProfile(store);
@@ -232,11 +237,13 @@ function App() {
       // entries when it decides, so this list is what governs.
       try {
         await ensureSeedPolicy(store, identity.did);
-        setPolicies(await listPolicies(store));
+        const listed = await listPolicies(store);
+        if (open()) setPolicies(listed);
       } catch (err) {
         console.warn("Could not load policies:", err);
-        setNotice("Could not load your policies from the vault");
+        if (open()) setNotice("Could not load your policies from the vault");
       }
+      if (!open()) return;
 
       // Records are one read and one decrypt each; load them after the
       // unlock rather than holding it. Merge rather than replace, in case a
@@ -247,10 +254,12 @@ function App() {
             (r) => r.rootDid === identity.did && !undoneDidsRef.current.has(r.ephemeralDid),
           ),
         )
-        .then((loaded) => setAuthorizations((current) => mergeAuthorizations(current, loaded)))
+        .then((loaded) => {
+          if (open()) setAuthorizations((current) => mergeAuthorizations(current, loaded));
+        })
         .catch((err) => {
           console.warn("Could not load authorization records:", err);
-          setNotice("Could not load your authorization records from the vault");
+          if (open()) setNotice("Could not load your authorization records from the vault");
         });
 
       // The agent reads the same store server-side when it proves a claim,
@@ -303,7 +312,8 @@ function App() {
         await saveProfile(contextStoreRef.current, newContext);
       } catch (err) {
         console.error("Failed to save context:", err);
-        setError("Failed to save to encrypted store");
+        // A reset has its own message, on the unlock form.
+        if (!(err instanceof StoreResetError)) setError("Failed to save to encrypted store");
       }
     }
   };
@@ -454,6 +464,7 @@ function App() {
         await deleteAuthorization(store, issued.key);
       } catch (err) {
         console.warn("Could not remove the unused authorization record:", err);
+        if (err instanceof StoreResetError) return;
         setNotice("An authorization record for a verification that did not go ahead could not be removed");
         return;
       }
@@ -473,9 +484,12 @@ function App() {
       records = (await listAuthorizations(store)).filter((r) => r.rootDid === rootIdentity.did);
     } catch (err) {
       console.error("Could not read authorization records for export:", err);
-      setError("Could not read your authorization records from the vault");
+      if (contextStoreRef.current === store) {
+        setError("Could not read your authorization records from the vault");
+      }
       return;
     }
+    if (contextStoreRef.current !== store) return;
     setAuthorizations(records);
     const data = JSON.stringify(auditExport(rootIdentity.did, records), null, 2);
     const url = URL.createObjectURL(new Blob([data], { type: "application/json" }));
@@ -505,7 +519,9 @@ function App() {
       issued = await issueEphemeralDid(request);
     } catch (err) {
       console.error("Failed to issue an ephemeral DID:", err);
-      setError("Could not issue an ephemeral DID for this verification; nothing was approved");
+      if (!(err instanceof StoreResetError)) {
+        setError("Could not issue an ephemeral DID for this verification; nothing was approved");
+      }
       setLoading(false);
       return;
     }
