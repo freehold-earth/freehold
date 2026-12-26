@@ -81,6 +81,8 @@ export class ContextStoreClient {
   private entryKey: CryptoKey | null;
   private epoch: string;
   private resetListener: (() => void) | null = null;
+  // Set when the store reports a reset. Every call then rejects, one already under way included.
+  private ended = false;
 
   /**
    * Create a context store client
@@ -97,7 +99,8 @@ export class ContextStoreClient {
   /**
    * Register what to do when the store reports that the vault was reset after this client opened it.
    *
-   * The listener runs once, before the refused call rejects with a StoreResetError.
+   * The listener runs once. From then on every call rejects with a StoreResetError,
+   * including one the store had already answered.
    */
   onReset(listener: () => void): void {
     this.resetListener = listener;
@@ -113,9 +116,11 @@ export class ContextStoreClient {
   /**
    * Send a request and return the answer's JSON.
    *
-   * @throws StoreResetError when the answer names an epoch other than this client's.
+   * @throws StoreResetError when the answer names an epoch other than this client's,
+   *   or another call learned of the reset first.
    */
   private async fetch<T>(path: string, options?: RequestInit): Promise<T> {
+    this.requireOpen();
     const res = await request(path, {
       ...options,
       headers: {
@@ -127,18 +132,25 @@ export class ContextStoreClient {
 
     // An answer without the header is not the store's word on the epoch, so it is not a reset.
     const epoch = res.headers.get(EPOCH_HEADER);
-    if (epoch !== null && epoch !== this.epoch) {
+    if (!this.ended && epoch !== null && epoch !== this.epoch) {
+      this.ended = true;
       const listener = this.resetListener;
       this.resetListener = null;
       listener?.();
-      throw new StoreResetError();
     }
+    this.requireOpen();
     if (!res.ok) {
       const error = await res.json().catch(() => ({ error: "Unknown error" }));
       throw new StoreHttpError(error.error || `HTTP ${res.status}`, res.status);
     }
 
-    return res.json();
+    const body = (await res.json()) as T;
+    this.requireOpen();
+    return body;
+  }
+
+  private requireOpen(): void {
+    if (this.ended) throw new StoreResetError();
   }
 
   /** Send a request that changes the store, naming the epoch this client read. */
@@ -166,6 +178,7 @@ export class ContextStoreClient {
 
       // Decrypt client-side
       const plaintext = await decryptEntry(entry.encrypted_data, this.key(), key);
+      this.requireOpen();
       const data = JSON.parse(plaintext) as T;
 
       return {

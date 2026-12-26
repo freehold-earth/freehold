@@ -217,6 +217,33 @@ describe("a client that opened the vault before a reset", () => {
     expect(told).toHaveBeenCalledTimes(1);
   });
 
+  it("rejects a write the store accepted before the reset once the reset is known", async () => {
+    const stale = await openContextStore(USER, "a password", fastDerivation);
+    // The store answers the write at once, and the answer reaches the client late.
+    let deliver = () => {};
+    const held = new Promise<void>((resolve) => {
+      deliver = resolve;
+    });
+    vi.stubGlobal("fetch", async (input: string | URL | Request, init: RequestInit = {}) => {
+      const answer = await store.fetch(input, init);
+      if (init.method === "PUT") await held;
+      return answer;
+    });
+    const write = stale.put("identity/authorizations/a", { record: 1 });
+    const outcome = write.then(
+      () => "stored",
+      (err: unknown) => err,
+    );
+    await vi.waitFor(() => expect(store.entries.has("identity/authorizations/a")).toBe(true));
+
+    await (await createLockedContextStore(USER)).reset();
+    await expect(stale.listKeys()).rejects.toThrow(StoreResetError);
+    deliver();
+
+    expect(await outcome).toBeInstanceOf(StoreResetError);
+    await expect(stale.listKeys()).rejects.toThrow(StoreResetError);
+  });
+
   it("reports a refused condition in the same epoch as an ordinary error", async () => {
     const client = await openContextStore(USER, "a password", fastDerivation);
     vi.stubGlobal(
