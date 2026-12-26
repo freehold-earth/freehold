@@ -5,14 +5,22 @@
  */
 
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdtempSync, readFileSync } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs"
 import type { IncomingHttpHeaders } from "node:http"
 import * as https from "node:https"
 import { tmpdir } from "node:os"
 import * as path from "node:path"
 import * as tls from "node:tls"
 import { fileURLToPath } from "node:url"
+import Database from "better-sqlite3"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import * as Y from "yjs"
 import { type App, createApp, parseOrigins } from "../src/app.js"
 import { tlsOptions } from "../src/tls.js"
 
@@ -103,6 +111,12 @@ describe.skipIf(!hasTools())("the store over TLS", () => {
       req.on("error", reject)
       req.end(body)
     })
+  }
+
+  /** The epoch the store reports for a user, as every answer about them does. */
+  async function epochOf(user: Record<string, string> = {}): Promise<string> {
+    const reply = await request("GET", "/entries", user)
+    return reply.headers["x-store-epoch"] as string
   }
 
   beforeAll(async () => {
@@ -204,36 +218,37 @@ describe.skipIf(!hasTools())("the store over TLS", () => {
   })
 
   it("answers a malformed key, a body that is not an entry, and an oversized body", async () => {
+    const epoch = { "X-Store-Epoch": await epochOf() }
     const malformed = await request("GET", "/entries/%E0%A4%A", {})
     expect(malformed.status).toBe(400)
     const notAnEntry = await request(
       "PUT",
       "/entries/k",
-      {},
+      epoch,
       JSON.stringify({ encrypted_data: 42 }),
     )
     expect(notAnEntry.status).toBe(400)
     const oversized = await request(
       "PUT",
       "/entries/k",
-      { "Content-Type": "application/json" },
+      { "Content-Type": "application/json", ...epoch },
       JSON.stringify({ encrypted_data: "x".repeat(1_100_000) }),
     )
     expect(oversized.status).toBe(413)
     expect(oversized.headers.connection).toBe("close")
-    const badJson = await request("PUT", "/entries/k", {}, "{not json")
+    const badJson = await request("PUT", "/entries/k", epoch, "{not json")
     expect(badJson.status).toBe(400)
     const badUpdate = await request(
       "POST",
       "/sync/apply",
-      {},
+      epoch,
       JSON.stringify({ update: "Zm9vYmFy" }),
     )
     expect(badUpdate.status).toBe(400)
     const notBase64 = await request(
       "POST",
       "/sync/apply",
-      {},
+      epoch,
       JSON.stringify({ update: "not base64!" }),
     )
     expect(notBase64.status).toBe(400)
@@ -244,7 +259,7 @@ describe.skipIf(!hasTools())("the store over TLS", () => {
       JSON.stringify({ state_vector: "Zm9vYmFy" }),
     )
     expect(badVector.status).toBe(400)
-    const notAnObject = await request("PUT", "/entries/k", {}, "null")
+    const notAnObject = await request("PUT", "/entries/k", epoch, "null")
     expect(notAnObject.status).toBe(400)
     const notCanonical = await request(
       "POST",
@@ -267,6 +282,7 @@ describe.skipIf(!hasTools())("the store over TLS", () => {
   })
 
   it("lets an allowed origin and a request with no origin change state", async () => {
+    const epoch = { "X-Store-Epoch": await epochOf() }
     const preflight = await request("OPTIONS", "/entries/a", {
       Origin: ALLOWED,
     })
@@ -275,14 +291,14 @@ describe.skipIf(!hasTools())("the store over TLS", () => {
     const fromPage = await request(
       "PUT",
       "/entries/a",
-      { Origin: ALLOWED },
+      { Origin: ALLOWED, ...epoch },
       JSON.stringify({ encrypted_data: "x" }),
     )
     expect(fromPage.status).toBe(201)
     const fromAgent = await request(
       "PUT",
       "/entries/b",
-      {},
+      epoch,
       JSON.stringify({ encrypted_data: "y" }),
     )
     expect(fromAgent.status).toBe(201)
@@ -292,11 +308,12 @@ describe.skipIf(!hasTools())("the store over TLS", () => {
 
   it("writes an entry only while a condition on it holds", async () => {
     const user = { "X-User-ID": "conditional" }
+    const epoch = { "X-Store-Epoch": await epochOf(user) }
     const put = (headers: Record<string, string>, data: string) =>
       request(
         "PUT",
         "/entries/.vault%2Fheader",
-        { ...user, ...headers },
+        { ...user, ...epoch, ...headers },
         JSON.stringify({ encrypted_data: data }),
       )
     const stored = async () =>
@@ -325,7 +342,7 @@ describe.skipIf(!hasTools())("the store over TLS", () => {
     const missing = await request(
       "PUT",
       "/entries/absent",
-      { ...user, "If-Match": '"1"' },
+      { ...user, ...epoch, "If-Match": '"1"' },
       JSON.stringify({ encrypted_data: "x" }),
     )
     expect(missing.status).toBe(412)
@@ -352,6 +369,263 @@ describe.skipIf(!hasTools())("the store over TLS", () => {
     expect(preflight.headers["access-control-allow-headers"]).toContain(
       "If-Match, If-None-Match",
     )
+  })
+
+  it("refuses a write from a client that read the store before a reset", async () => {
+    const user = { "X-User-ID": "resettable" }
+    const put = (key: string, headers: Record<string, string>, data: string) =>
+      request(
+        "PUT",
+        `/entries/${encodeURIComponent(key)}`,
+        { ...user, ...headers },
+        JSON.stringify({ encrypted_data: data }),
+      )
+    const before = await epochOf(user)
+    const old = { "X-Store-Epoch": before }
+    expect(
+      (await put(".vault/header", { ...old, "If-None-Match": "*" }, "h1"))
+        .status,
+    ).toBe(201)
+    expect((await put("k", old, "v1")).status).toBe(201)
+
+    const reset = await request("DELETE", "/entries", { ...user, ...old })
+    expect(reset.status).toBe(200)
+    const after = reset.headers["x-store-epoch"] as string
+    expect(after).not.toBe(before)
+    expect(await epochOf(user)).toBe(after)
+    const emptied = await request("GET", "/entries", user)
+    expect(JSON.parse(emptied.body).keys).toEqual([])
+
+    const current = { "X-Store-Epoch": after }
+    expect(
+      (await put(".vault/header", { ...current, "If-None-Match": "*" }, "h2"))
+        .status,
+    ).toBe(201)
+    expect((await put("k", current, "v2")).status).toBe(201)
+
+    const staleWrite = await put("k", old, "stale")
+    expect(staleWrite.status).toBe(412)
+    expect(staleWrite.headers["x-store-epoch"]).toBe(after)
+    // The new header is at version 1 again, which the old client also read.
+    const staleHeader = await put(
+      ".vault/header",
+      { ...old, "If-Match": '"1"' },
+      "stale",
+    )
+    expect(staleHeader.status).toBe(412)
+    const staleDelete = await request("DELETE", "/entries/k", {
+      ...user,
+      ...old,
+    })
+    expect(staleDelete.status).toBe(412)
+    const staleReset = await request("DELETE", "/entries", { ...user, ...old })
+    expect(staleReset.status).toBe(412)
+
+    const stored = async (key: string) =>
+      JSON.parse(
+        (await request("GET", `/entries/${encodeURIComponent(key)}`, user))
+          .body,
+      ).encrypted_data
+    expect(await stored("k")).toBe("v2")
+    expect(await stored(".vault/header")).toBe("h2")
+  })
+
+  it("requires the store's epoch on every change, and keeps a reserved entry until a reset", async () => {
+    const user = { "X-User-ID": "guarded" }
+    const current = { "X-Store-Epoch": await epochOf(user) }
+    const body = JSON.stringify({ encrypted_data: "x" })
+    expect(
+      (
+        await request(
+          "PUT",
+          "/entries/.vault%2Fheader",
+          { ...user, ...current },
+          body,
+        )
+      ).status,
+    ).toBe(201)
+
+    expect((await request("PUT", "/entries/k", user, body)).status).toBe(428)
+    expect((await request("DELETE", "/entries/k", user)).status).toBe(428)
+    expect((await request("DELETE", "/entries", user)).status).toBe(428)
+    expect(
+      (
+        await request(
+          "POST",
+          "/sync/apply",
+          user,
+          JSON.stringify({ update: "AAA=" }),
+        )
+      ).status,
+    ).toBe(428)
+
+    const reserved = await request("DELETE", "/entries/.vault%2Fheader", {
+      ...user,
+      ...current,
+    })
+    expect(reserved.status).toBe(403)
+    const listing = await request("GET", "/entries", user)
+    expect(JSON.parse(listing.body).keys).toEqual([".vault/header"])
+
+    const preflight = await request("OPTIONS", "/entries/a", {
+      Origin: ALLOWED,
+    })
+    expect(preflight.headers["access-control-allow-headers"]).toContain(
+      "X-Store-Epoch",
+    )
+    const fromPage = await request("GET", "/entries", {
+      ...user,
+      Origin: ALLOWED,
+    })
+    expect(fromPage.headers["access-control-expose-headers"]).toBe(
+      "X-Store-Epoch",
+    )
+  })
+
+  it("applies a device's update only when it leaves a reserved entry as it is", async () => {
+    const user = { "X-User-ID": "syncing" }
+    const current = { "X-Store-Epoch": await epochOf(user) }
+    const header = await request(
+      "PUT",
+      "/entries/.vault%2Fheader",
+      { ...user, ...current, "If-None-Match": "*" },
+      JSON.stringify({ encrypted_data: "mine" }),
+    )
+    expect(header.status).toBe(201)
+
+    /** An update from a device that holds the store's state and then sets `key`. */
+    const updateSetting = async (key: string, data: string, version = 9) => {
+      const full = await request("POST", "/sync", user, "{}")
+      const device = new Y.Doc()
+      Y.applyUpdate(
+        device,
+        new Uint8Array(Buffer.from(JSON.parse(full.body).update, "base64")),
+      )
+      device.getMap("entries").set(key, {
+        encrypted_data: data,
+        updated_at: new Date().toISOString(),
+        version,
+      })
+      return JSON.stringify({
+        update: Buffer.from(Y.encodeStateAsUpdate(device)).toString("base64"),
+      })
+    }
+    const apply = (headers: Record<string, string>, body: string) =>
+      request("POST", "/sync/apply", { ...user, ...headers }, body)
+    const stored = async (key: string) =>
+      request("GET", `/entries/${encodeURIComponent(key)}`, user)
+
+    const replacing = await apply(
+      current,
+      await updateSetting(".vault/header", "theirs"),
+    )
+    expect(replacing.status).toBe(409)
+    expect(JSON.parse((await stored(".vault/header")).body)).toMatchObject({
+      encrypted_data: "mine",
+      version: 1,
+    })
+
+    // The same data under a later version would still move the entry's version.
+    const renumbering = await apply(
+      current,
+      await updateSetting(".vault/header", "mine"),
+    )
+    expect(renumbering.status).toBe(409)
+    expect(JSON.parse((await stored(".vault/header")).body).version).toBe(1)
+
+    const stale = await apply(
+      { "X-Store-Epoch": "0".repeat(32) },
+      await updateSetting("k", "v"),
+    )
+    expect(stale.status).toBe(412)
+    expect((await stored("k")).status).toBe(404)
+
+    const harmless = await apply(current, await updateSetting("k", "v"))
+    expect(harmless.status).toBe(200)
+    expect(JSON.parse((await stored("k")).body).encrypted_data).toBe("v")
+    expect(
+      JSON.parse((await stored(".vault/header")).body).encrypted_data,
+    ).toBe("mine")
+  })
+
+  it("applies a device's update when a reserved entry is missing from the sync state", async () => {
+    // A store that stopped after saving the header and before saving its sync state.
+    mkdirSync(dataDir, { recursive: true })
+    const db = new Database(path.join(dataDir, "interrupted.db"))
+    db.exec(`
+      CREATE TABLE entries (
+        key TEXT PRIMARY KEY,
+        encrypted_data TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        version INTEGER NOT NULL
+      );
+      INSERT INTO entries VALUES ('.vault/header', 'mine', 't', 't', 1);
+    `)
+    db.close()
+    const user = { "X-User-ID": "interrupted" }
+    const current = { "X-Store-Epoch": await epochOf(user) }
+    const updateSetting = (key: string) => {
+      const device = new Y.Doc()
+      device.getMap("entries").set(key, {
+        encrypted_data: "theirs",
+        updated_at: "t",
+        version: 9,
+      })
+      return JSON.stringify({
+        update: Buffer.from(Y.encodeStateAsUpdate(device)).toString("base64"),
+      })
+    }
+    const apply = (key: string) =>
+      request(
+        "POST",
+        "/sync/apply",
+        { ...user, ...current },
+        updateSetting(key),
+      )
+    const stored = async (key: string) =>
+      JSON.parse(
+        (await request("GET", `/entries/${encodeURIComponent(key)}`, user))
+          .body,
+      ).encrypted_data
+
+    expect((await apply("k")).status).toBe(200)
+    expect(await stored("k")).toBe("theirs")
+    expect((await apply(".vault/header")).status).toBe(409)
+    expect(await stored(".vault/header")).toBe("mine")
+  })
+
+  it("names the epoch when it refuses a malformed request about a user's store", async () => {
+    const user = { "X-User-ID": "validated" }
+    const epoch = await epochOf(user)
+    const current = { ...user, "X-Store-Epoch": epoch }
+    for (const refused of [
+      await request("PUT", "/entries/k", current, "{}"),
+      await request("PUT", "/entries/k", current, "{not json"),
+      await request("GET", "/entries/%E0%A4%A", user),
+      await request("POST", "/sync/apply", current, "{}"),
+      await request(
+        "POST",
+        "/sync",
+        user,
+        JSON.stringify({ state_vector: "Zm9vYmFy" }),
+      ),
+    ]) {
+      expect(refused.status).toBe(400)
+      expect(refused.headers["x-store-epoch"]).toBe(epoch)
+    }
+  })
+
+  it("answers an allowed page with an error it can read when a user's store does not open", async () => {
+    mkdirSync(dataDir, { recursive: true })
+    writeFileSync(path.join(dataDir, "damaged.db"), "not a database")
+    const reply = await request("GET", "/entries", {
+      "X-User-ID": "damaged",
+      Origin: ALLOWED,
+    })
+    expect(reply.status).toBe(500)
+    expect(reply.headers["access-control-allow-origin"]).toBe(ALLOWED)
+    expect(JSON.parse(reply.body)).toHaveProperty("error")
   })
 
   it("never takes a wildcard, nor an origin that is not https://", () => {

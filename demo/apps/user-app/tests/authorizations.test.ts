@@ -18,6 +18,7 @@ import {
   mergeAuthorizations,
   wellFormed,
 } from "../src/authorizations";
+import { StoreResetError } from "../src/context-store";
 import type { RootIdentity } from "../src/types";
 
 /** In-memory stand-in for the context store client: the same four calls, no crypto. */
@@ -132,6 +133,25 @@ describe("listAuthorizations", () => {
     const records = await listAuthorizations(store);
 
     expect(records.map((r) => r.ephemeralDid)).toEqual([second.did, first.did]);
+  });
+});
+
+describe("listAuthorizations during a vault reset", () => {
+  it("returns nothing from the old vault when a read in flight reports the reset", async () => {
+    const store = new FakeStore();
+    const identity = await root();
+    await issueAuthorizedDid(store, identity, "first", context);
+    await issueAuthorizedDid(store, identity, "second", context);
+    // The first read is answered before the reset and the second after it.
+    let reads = 0;
+    const get = store.get.bind(store);
+    store.get = async <T,>(key: string) => {
+      reads += 1;
+      if (reads > 1) throw new StoreResetError();
+      return get<T>(key);
+    };
+
+    await expect(listAuthorizations(store)).rejects.toThrow(StoreResetError);
   });
 });
 

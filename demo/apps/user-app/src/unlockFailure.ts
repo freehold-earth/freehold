@@ -1,4 +1,4 @@
-import { StoreHttpError, StoreUnreachableError } from "./context-store";
+import { StoreHttpError, StoreResetError, StoreUnreachableError } from "./context-store";
 import { VaultError, VaultOldFormatError, VaultOpenError } from "./crypto";
 
 /** What the unlock screen does about a failed unlock. */
@@ -36,6 +36,9 @@ export function unlockFailure(err: unknown): UnlockFailure {
       offerReset: true,
       continueOffline: false,
     };
+  }
+  if (err instanceof StoreResetError) {
+    return { message: err.message, offerReset: false, continueOffline: false };
   }
   if (err instanceof StoreHttpError) {
     return { message: err.message, offerReset: false, continueOffline: true };
