@@ -188,6 +188,8 @@ function App() {
       setUnlockError("Please enter a password");
       return;
     }
+    // One attempt at a time; Enter in the password field can ask again.
+    if (contextLoading) return;
 
     setUnlockError(null);
     setContextLoading(true);
@@ -195,8 +197,12 @@ function App() {
     try {
       // Open the vault with the user's password, creating it on first use
       const store = await openContextStore(DEMO_USER_ID, unlockPassword);
-      store.onReset(lockAfterReset);
       contextStoreRef.current = store;
+      // Only while this client is the open one: a client from an earlier
+      // attempt must not lock the session that replaced it.
+      store.onReset(() => {
+        if (contextStoreRef.current === store) lockAfterReset();
+      });
       // False once this session has ended, so a call that was still running
       // cannot put the old vault's data or its failure back on screen.
       const open = () => contextStoreRef.current === store;

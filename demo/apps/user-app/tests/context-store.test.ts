@@ -244,6 +244,35 @@ describe("a client that opened the vault before a reset", () => {
     await expect(stale.listKeys()).rejects.toThrow(StoreResetError);
   });
 
+  it("rejects a read whose error was still being read when the reset became known", async () => {
+    const stale = await openContextStore(USER, "a password", fastDerivation);
+    let deliver = () => {};
+    const held = new Promise<void>((resolve) => {
+      deliver = resolve;
+    });
+    const epoch = String(store.epoch);
+    vi.stubGlobal("fetch", async (input: string | URL | Request, init: RequestInit = {}) => {
+      if (!String(input).endsWith("/entries/slow")) return store.fetch(input, init);
+      // A 404 from before the reset, whose body arrives after it.
+      const answer = new Response(null, { status: 404, headers: { "X-Store-Epoch": epoch } });
+      answer.json = async () => {
+        await held;
+        return { error: "Not found" };
+      };
+      return answer;
+    });
+    const outcome = stale.get("slow").then(
+      (value) => value,
+      (err: unknown) => err,
+    );
+
+    await (await createLockedContextStore(USER)).reset();
+    await expect(stale.listKeys()).rejects.toThrow(StoreResetError);
+    deliver();
+
+    expect(await outcome).toBeInstanceOf(StoreResetError);
+  });
+
   it("reports a refused condition in the same epoch as an ordinary error", async () => {
     const client = await openContextStore(USER, "a password", fastDerivation);
     vi.stubGlobal(

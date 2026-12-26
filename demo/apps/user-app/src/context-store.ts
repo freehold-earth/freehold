@@ -141,6 +141,7 @@ export class ContextStoreClient {
     this.requireOpen();
     if (!res.ok) {
       const error = await res.json().catch(() => ({ error: "Unknown error" }));
+      this.requireOpen();
       throw new StoreHttpError(error.error || `HTTP ${res.status}`, res.status);
     }
 
