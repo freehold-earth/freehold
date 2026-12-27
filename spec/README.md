@@ -30,6 +30,7 @@ protocols/
 ├── preimage-encoding.md      # Canonical injective, domain-separated encoding
 ├── policy-terms.md           # What a policy's terms are, and their hash
 ├── terms-receipt.md          # The operator's signed receipt for a request served under terms
+├── audit-anchor.md           # A daily hash of receipts on Cardano, as evidence of their age (design)
 └── mcp-terms-extension.md    # Carrying terms and receipts over MCP (earth.freehold/spal)
 
 api/
