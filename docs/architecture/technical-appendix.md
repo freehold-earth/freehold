@@ -1283,7 +1283,7 @@ An operator writes one hash a day to Cardano that covers the receipts it signed 
 
 The [audit anchor protocol](../../spec/protocols/audit-anchor.md) specifies this. It is a design and is not built yet.
 
-An access through the S-PAL validator is itself a Cardano transaction, so the requester and the payment are already on chain. The access time in that transaction is the requester's claim, which the validator does not check. The block that holds the transaction shows when it happened.
+An access through the S-PAL validator is itself a Cardano transaction. It records the requester, the access time and the payment as the transaction states them, and the validator does not confirm each of them in every case. The block that holds the transaction shows when it happened.
 
 #### 3. Threshold Decryption with Community Witnesses
 
