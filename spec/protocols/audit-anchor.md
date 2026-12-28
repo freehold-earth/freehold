@@ -2,7 +2,7 @@
 
 Version: 0.1 (design)
 
-> **Status:** design only. Nothing implements this page yet. The leaf structure below is not yet in the registry of [`preimage-encoding.md`](preimage-encoding.md), and it has no test vectors.
+> **Status:** design, partly implemented. The Go package `internal/anchor` builds a batch, the on-chain record and a proof, and checks a proof against a receipt (steps 1 to 5 of [Verification](#verification), and the transaction ID of step 6). Nothing submits an anchor, serves a proof or reads the chain yet.
 
 ## Purpose
 
@@ -56,7 +56,7 @@ The tree is `rfc9162-sha256`: the binary Merkle tree of [RFC 9162, section 2.1.1
 
 ### A receipt's leaf
 
-The leaf for a receipt is the SHA-256 of the structure `spal/anchor-leaf/v1`, encoded by the rule of [`preimage-encoding.md`](preimage-encoding.md):
+The leaf for a receipt is the SHA-256 of the structure `spal/anchor-leaf/v1`, which [`preimage-encoding.md`](preimage-encoding.md) registers and encodes:
 
 | # | Field | Kind | Width | Description |
 |---|-------|------|-------|-------------|
