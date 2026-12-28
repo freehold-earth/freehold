@@ -16,7 +16,7 @@ An anchor shows an upper bound on a receipt's age. It does not show that the rec
 
 ## Terms
 
-- **Batch**: the receipts an operator signed during one UTC day.
+- **Batch**: the receipts an operator signed between two closes. The operator closes a batch once a day.
 - **Leaf**: one 32-byte value in the batch's ordered list. A leaf stands for one receipt, or is padding.
 - **Root**: the one hash that commits to the ordered list of leaves. It is the root of a Merkle tree, a tree of hashes in which one receipt can be checked against the root with a short list of other hashes.
 - **Path**: that short list of hashes for one leaf.
@@ -76,8 +76,9 @@ NOTE: Without the ordered list, no path can be computed and the anchor proves no
 
 ## Schedule
 
-- A batch covers the receipts whose `served_at` falls in one UTC day.
-- The operator submits the anchor after the day ends, and within 24 hours.
+- The operator closes a batch once a day, at a time it chooses and keeps to.
+- Every receipt the operator signs enters exactly one batch: the next one to close after the operator signed it. The receipt's `served_at` plays no part in this.
+- The operator submits the anchor within 24 hours of the close.
 - The operator anchors every day, with or without receipts.
 
 A fixed schedule reveals that the operator is running, and nothing about its traffic.
@@ -159,6 +160,7 @@ The format of a renewal anchor is not specified yet.
 ## Open questions
 
 - **Transport for proofs.** How the end-user's agent asks the operator for a proof, and whether the operator can push one.
+- **Identity transitions.** ADR-010, point 7, needs evidence of age for a record that moves an identity to a new suite. This page does not anchor those records.
 - **Other records.** This page anchors receipts. The operator's record also holds refusals and failed requests, and the end-user's agent keeps its own record of each model call. CIP-0190 lets one record carry several list commitments, so these could be added without a second transaction.
 - **Anchoring by the end-user's agent.** An end-user who anchors their own records does not depend on the operator, and needs a funded wallet.
 - **Renewal format.**

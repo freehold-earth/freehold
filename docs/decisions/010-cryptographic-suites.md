@@ -23,7 +23,7 @@ Three parts of the current design stand in the way:
 
 ## Decision
 
-> **Amendment 2026-12-27 (#15):** Points 6 and 10 now say how a chain commitment is made. It is a daily Merkle root in a [CIP-0190](https://cips.cardano.org/cip/CIP-0190) record, as the [audit anchor protocol](../../spec/protocols/audit-anchor.md) specifies. Point 6 said each commitment "keeps its inclusion proof". That described one proof, and there are two links to show. Cardano offers a short proof for neither the second link nor a hash longer than 256 bits, so point 6 now states what is kept and point 10 states the hash.
+> **Amendment 2026-12-27 (#15):** Points 6 and 10 now say how a chain commitment is made. It is a daily Merkle root in a [CIP-0190](https://cips.cardano.org/cip/CIP-0190) record. The [audit anchor protocol](../../spec/protocols/audit-anchor.md) specifies this for terms receipts only. A chain commitment for an identity transition (point 7) is not designed yet, so the only evidence of a transition's age today is the verifier's own storage. Point 6 said each commitment "keeps its inclusion proof". That described one proof, and there are two links to show. Cardano offers a short proof for neither the second link nor a hash longer than 256 bits, so point 6 now states what is kept and point 10 states the hash.
 
 1. **Suites are numbered and fixed.** A suite names a signature scheme and a hash. The domain separator of a signed structure, such as `spal/receipt/v1`, names the structure and, through the registry, its one suite. There is no algorithm field in a message and no negotiation. Moving a structure to another suite gives it a new version.
 

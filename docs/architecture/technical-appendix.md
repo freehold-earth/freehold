@@ -1279,11 +1279,11 @@ class TimeLockService {
 
 #### 2. On-Chain Audit Trails
 
-An operator writes one hash a day to Cardano that covers the receipts it signed that day. An end-user who holds a receipt can then show that it existed no later than that block, without relying on the receipt's own signature. The record on chain names no one and carries nothing derived from a request.
+An operator writes one hash a day to Cardano that covers the receipts it signed that day. An end-user who holds a receipt, and the proof that the receipt is covered by that hash, can then show that it existed no later than that block, without relying on the receipt's own signature. The operator supplies the proof. The record on chain names no one and carries nothing derived from a request.
 
 The [audit anchor protocol](../../spec/protocols/audit-anchor.md) specifies this. It is a design and is not built yet.
 
-An access through the S-PAL validator is itself a Cardano transaction, so the requester, the time and the payment are already on chain.
+An access through the S-PAL validator is itself a Cardano transaction, so the requester and the payment are already on chain. The access time in that transaction is the requester's claim, which the validator does not check. The block that holds the transaction shows when it happened.
 
 #### 3. Threshold Decryption with Community Witnesses
 
