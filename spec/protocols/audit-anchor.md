@@ -23,6 +23,15 @@ An anchor shows an upper bound on a receipt's age. It does not show that the rec
 - **Anchor**: the Cardano transaction that carries a root.
 - **Proof**: what an end-user's agent keeps for one receipt, as [The proof](#the-proof) defines it.
 
+## Pinned versions
+
+Neither document this page builds on is final, so the page follows each at one fixed commit:
+
+- CIP-0190 at [`58b4dd1`](https://github.com/cardano-foundation/CIPs/blob/58b4dd1417e139595dfabc92467d49bb3ffc0a07/CIP-0190/README.md) of `cardano-foundation/CIPs`.
+- The inclusion certificate at [`a51bad8`](https://github.com/cardanowall/label-309/blob/a51bad8d31669ccbf533bac6ec8c39dd38ff0388/spec/inclusion-certificate.md) of `cardanowall/label-309`.
+
+A later change to either document does not change this page. Following a newer commit is a change to this page, and it gets a new version when it changes what is written or accepted.
+
 ## The on-chain record
 
 An anchor is a plain Cardano transaction. It uses no script. Its metadata carries one Proof of Existence record as [CIP-0190](https://cips.cardano.org/cip/CIP-0190) defines it, under metadata label 309.
@@ -60,7 +69,7 @@ The salt stops a reader from testing guesses. A path contains hashes that cover 
 
 ### Padding
 
-On chain, `leaf_count` is public. The operator hides the number of receipts by adding padding leaves. A padding leaf is 32 random bytes.
+On chain, `leaf_count` is public. The operator hides the number of receipts by adding padding leaves.
 
 - The list has `max(1024, p)` leaves, where `p` is the smallest power of two that is at least the number of receipts.
 - The operator shuffles receipts and padding into a random order before it builds the tree. A leaf's position then reveals nothing about how many receipts the batch holds.
@@ -68,9 +77,13 @@ On chain, `leaf_count` is public. The operator hides the number of receipts by a
 
 A batch therefore reveals its size only as a power of two, and nothing below 1,024.
 
+The operator draws 32 random bytes for each batch, the **batch secret**. The padding leaf at position `i` of the list is `HMAC-SHA-256(batch secret, i)`, with `i` as a 4-byte big-endian integer. Without the secret, a padding leaf cannot be told from a receipt's leaf.
+
+An operator can later show that a batch held no more than a given number of receipts. It gives an auditor the batch secret and the ordered list of leaves. The auditor checks that the list gives the root on chain, recomputes the padding leaf for every position, and counts the positions that differ. That count is an upper bound, because a leaf that is not padding need not be a receipt. The list reveals nothing about any receipt, because each receipt's leaf is salted.
+
 ### What the operator keeps
 
-The operator keeps, for every batch: the ordered list of leaves, the salt of each receipt's leaf, and the anchor's transaction. It writes these to disk before it submits the transaction.
+The operator keeps, for every batch: the ordered list of leaves, the batch secret, the salt of each receipt's leaf, and the anchor's transaction. It writes these to disk before it submits the transaction.
 
 NOTE: Without the ordered list, no path can be computed and the anchor proves nothing for any receipt. The operator must keep the list for as long as a receipt in it may need a proof, and for [Renewal](#renewal).
 
@@ -89,39 +102,35 @@ If a submission fails, the operator retries with the same list of leaves. A late
 
 ## The proof
 
-A proof is a JSON object:
+A proof is a JSON object. It wraps an inclusion certificate, the format that the CIP-0190 tooling defines for showing that one leaf is under a root ([inclusion certificate](https://github.com/cardanowall/label-309/blob/a51bad8d31669ccbf533bac6ec8c39dd38ff0388/spec/inclusion-certificate.md), JSON form, `label-309-inclusion-certificate-v1`). It adds the three things a certificate does not carry.
 
 | Field | What it says |
 |---|---|
 | `version` | `1` |
-| `tree` | The tree algorithm, `rfc9162-sha256` |
+| `certificate` | An inclusion certificate with exactly one item, the leaf of this receipt |
 | `salt` | The salt of this receipt's leaf, in hex |
-| `leaf_index` | The leaf's position in the list, from 0 |
-| `leaf_count` | The number of leaves in the list |
-| `path` | The hashes from the leaf to the root, in hex, in the order `verify_inclusion` takes them |
-| `network` | The Cardano network: `mainnet`, `preprod` or `preview` |
 | `transaction` | The anchor's complete transaction, as the CBOR bytes the network accepted, in hex |
-| `block_height` | The height of the block that holds the transaction |
-| `block_hash` | That block's hash, in hex |
-| `slot` | That block's slot |
+| `block_hash` | The hash of the block that holds the transaction, in hex |
 
-The proof names its tree algorithm so that a later version of this page can add another without changing what `version: 1` proofs mean.
+The certificate's optional `anchor.block_height` and `anchor.slot` are required here.
+
+A tool that reads inclusion certificates can check the `certificate` field as it stands. It shows that the leaf is under the root and that the root is in the named transaction. It cannot show that the leaf stands for the receipt, which needs the salt, and it trusts an explorer for the transaction. The three added fields are what [Verification](#verification) needs to go further.
 
 The operator serves a proof on request to the end-user's agent that holds the receipt. How the request travels is not specified yet (see [Open questions](#open-questions)). The agent stores the proof beside the receipt, under the same key.
 
 ## Verification
 
-An end-user's agent accepts a proof for a receipt it holds only when all of the following hold.
+An end-user's agent accepts a proof for a receipt it holds only when all of the following hold. Names such as `merkle.root` are fields of the certificate.
 
-1. `version` is `1` and `tree` is `rfc9162-sha256`.
-2. The agent computes the leaf from `salt`, the receipt's canonical bytes and its signature.
-3. `verify_inclusion` over the leaf, `leaf_index`, `leaf_count` and `path` returns a root.
-4. The transaction's metadata holds exactly one label-309 record. Read from the transaction's own bytes, the record has one `merkle` entry whose `alg` is `rfc9162-sha256`, whose `root` equals the root of step 3, and whose `leaf_count` equals the proof's.
+1. `version` is `1`. The certificate's `format` is `label-309-inclusion-certificate-v1`, its `merkle.tree_alg` is `rfc9162-sha256`, its `anchor.chain` is `cardano`, and it has exactly one item.
+2. The agent computes the leaf from `salt`, the receipt's canonical bytes and its signature. The item's `leaf` equals it.
+3. `verify_inclusion` over the leaf, the item's `index`, `merkle.tree_size` and the item's `proof` returns `merkle.root`. The agent ignores the item's `verified` field.
+4. The transaction's metadata holds exactly one label-309 record. Read from the transaction's own bytes, the record has one `merkle` entry whose `alg` is `rfc9162-sha256`, whose `root` equals `merkle.root`, and whose `leaf_count` equals `merkle.tree_size`.
 5. The metadata is the metadata the transaction commits to: its Blake2b-256 hash equals the auxiliary data hash in the transaction body.
-6. The transaction is in the block the proof names, on the network the proof names. The transaction's ID is the Blake2b-256 hash of its body.
+6. The transaction's ID, the Blake2b-256 hash of its body, equals `anchor.tx_hash`. The transaction is in the block that `block_hash` and `anchor.block_height` name, on the network that `anchor.network` names.
 7. The block is settled. The threshold is the agent's to choose and document. CIP-0190 recommends at least 15 blocks.
 
-The receipt then existed no later than the block's time.
+The receipt then existed no later than the block's time. The agent takes that time from the chain, and not from the certificate's `anchor.block_time`.
 
 ### What step 6 rests on
 
@@ -148,6 +157,7 @@ An anchor names no operator and no end-user, and carries nothing derived from a 
 - It cannot give a receipt an earlier date than its anchor. The block's time is an upper bound that the operator does not control.
 - It can leave a receipt out of a batch, or refuse to serve a proof. The end-user's agent then has no proof for that receipt, can see that it has none, and falls back on its own storage.
 - It can anchor receipts it never issued. That harms no one.
+- It cannot pass a receipt off as padding to an auditor once it reveals the batch secret, so it cannot understate a batch. It can overstate one with leaves that are neither, and it can refuse to reveal the secret.
 
 ## Renewal
 
@@ -164,12 +174,13 @@ The format of a renewal anchor is not specified yet.
 - **Other records.** This page anchors receipts. The operator's record also holds refusals and failed requests, and the end-user's agent keeps its own record of each model call. CIP-0190 lets one record carry several list commitments, so these could be added without a second transaction.
 - **Anchoring by the end-user's agent.** An end-user who anchors their own records does not depend on the operator, and needs a funded wallet.
 - **Renewal format.**
-- **CIP-0190 is a proposed standard with one implementation.** Its author was asked about longer hashes, padding and a format for one leaf's proof in [cardano-foundation/CIPs#1379](https://github.com/cardano-foundation/CIPs/issues/1379). If it changes before it is adopted, anchors already made still show age, because the evidence is the hash in the block.
+- **CIP-0190 is a proposed standard with one implementation.** Its author confirmed in [cardano-foundation/CIPs#1379](https://github.com/cardano-foundation/CIPs/issues/1379) that version 1 fixes the root at 32 bytes, that no version 2 is scheduled, and that padding with random leaves is valid. The inclusion certificate is an informative companion document in the implementation's repository, and the CIP does not link it yet. If either changes before the standard is adopted, anchors already made still show age, because the evidence is the hash in the block.
 
 ## References
 
-- [CIP-0190](https://cips.cardano.org/cip/CIP-0190): Proof of Existence Transaction Metadata
+- [CIP-0190](https://github.com/cardano-foundation/CIPs/blob/58b4dd1417e139595dfabc92467d49bb3ffc0a07/CIP-0190/README.md): Proof of Existence Transaction Metadata, at the pinned commit
 - [CIP-0010](https://cips.cardano.org/cip/CIP-0010): the metadata label registry, where label 309 is reserved
+- [Inclusion certificate](https://github.com/cardanowall/label-309/blob/a51bad8d31669ccbf533bac6ec8c39dd38ff0388/spec/inclusion-certificate.md): the format a proof wraps, at the pinned commit
 - [RFC 9162](https://www.rfc-editor.org/rfc/rfc9162): the Merkle tree
 - [ADR-010](../../docs/decisions/010-cryptographic-suites.md): suites, and how a record's age is shown
 - [`terms-receipt.md`](terms-receipt.md) and [`preimage-encoding.md`](preimage-encoding.md)
