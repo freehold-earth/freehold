@@ -1279,37 +1279,11 @@ class TimeLockService {
 
 #### 2. On-Chain Audit Trails
 
-All data access events are recorded on Cardano for transparency and dispute resolution:
+An operator writes one hash a day to Cardano that covers the receipts it signed that day. An end-user who holds a receipt, and the proof that the receipt is covered by that hash, can then show that it existed no later than that block, without relying on the receipt's own signature. The operator supplies the proof. The record on chain names no one and carries nothing derived from a request.
 
-```rust
-// Aiken: Audit trail contract
-type AccessRecord {
-  requester_did: ByteArray,
-  data_hash: ByteArray,  // Hash of accessed data (not the data itself)
-  policy_hash: ByteArray,
-  retention_claim: Int,  // Seconds claimed
-  timestamp: Int,
-  signature: ByteArray,
-}
+The [audit anchor protocol](../../spec/protocols/audit-anchor.md) specifies this. It is a design and is not built yet.
 
-validator audit_trail {
-  fn record_access(record: AccessRecord, ctx: ScriptContext) -> Bool {
-    // Verify requester signed the retention commitment
-    verify_signature(record.requester_did, record.signature, ctx) &&
-    // Record is within valid time window
-    record.timestamp <= get_current_time(ctx) &&
-    record.timestamp >= get_current_time(ctx) - 300  // 5 min tolerance
-  }
-
-  fn query_access_history(
-    data_owner_did: ByteArray,
-    ctx: ScriptContext
-  ) -> List<AccessRecord> {
-    // Returns all access records for dispute resolution
-    get_records_by_owner(data_owner_did, ctx)
-  }
-}
-```
+An access through the S-PAL validator is itself a Cardano transaction. It records the requester, the access time and the payment as the transaction states them, and the validator does not confirm each of them in every case. The block that holds the transaction shows when it happened.
 
 #### 3. Threshold Decryption with Community Witnesses
 

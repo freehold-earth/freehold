@@ -23,6 +23,8 @@ Three parts of the current design stand in the way:
 
 ## Decision
 
+> **Amendment 2026-12-27 (#15):** Points 6 and 10 now say how a chain commitment is made. It is a daily Merkle root in a [CIP-0190](https://cips.cardano.org/cip/CIP-0190) record. The [audit anchor protocol](../../spec/protocols/audit-anchor.md) specifies this for terms receipts only. A chain commitment for an identity transition (point 7) is not designed yet, so the only evidence of a transition's age today is the verifier's own storage. Point 6 said each commitment "keeps its inclusion proof". That described one proof, and there are two links to show. Cardano offers a short proof for neither the second link nor a hash longer than 256 bits, so point 6 now states what is kept and point 10 states the hash.
+
 1. **Suites are numbered and fixed.** A suite names a signature scheme and a hash. The domain separator of a signed structure, such as `spal/receipt/v1`, names the structure and, through the registry, its one suite. There is no algorithm field in a message and no negotiation. Moving a structure to another suite gives it a new version.
 
    | Suite | Signature | Hash for off-chain commitments | State |
@@ -60,7 +62,11 @@ Three parts of the current design stand in the way:
 
    A structure version that was replaced only to change suite follows its suite's state. The existing "MUST NOT be produced or accepted" rule still applies to a version that was replaced for any other reason, and to every entry that is retired today.
 
-6. **A record's own signature and timestamp do not prove its age.** Two things do. The first is the verifier's own storage, when the verifier received and kept the record before the cutoff. The second is a commitment on a public chain (#15). Each chain commitment keeps its inclusion proof, block height and block hash, so that it can be checked later against a checkpoint the verifier trusts.
+6. **A record's own signature and timestamp do not prove its age.** Two things do. The first is the verifier's own storage, when the verifier received and kept the record before the cutoff. The second is a commitment on a public chain (#15): a hash over a batch of records, written to Cardano in a transaction's metadata.
+
+   Two links tie a record to a block, and the record's holder keeps the evidence for both. The first is the path from the record to the batch's hash. The second is the transaction itself, with the height and hash of its block. Cardano has no short proof that a transaction is in a block, so the second link is checked against the whole block, now or later against a checkpoint the verifier trusts.
+
+   A commitment is renewed. Before its hash stops being trusted, the batch is committed again under a stronger one.
 
 7. **An identity moves once, by a signed transition.** What a verifier needs depends on the state of the old identity's suite:
 
@@ -76,7 +82,7 @@ Three parts of the current design stand in the way:
 
 9. **Key exchange is paired from its first version.** Federation and any later key wrapping use HPKE with `MLKEM1024-P384`. No classical-only version is defined. Network links follow #188.
 
-10. **On-chain formats follow the chain.** A hash that a Cardano script recomputes stays at 256 bits, because Plutus offers nothing longer. Midnight's proofs and both chains' transaction signatures are outside Freehold's control.
+10. **On-chain formats follow the chain.** A hash that a Cardano script recomputes stays at 256 bits, because Plutus offers nothing longer. Midnight's proofs and both chains' transaction signatures are outside Freehold's control. The hash of a chain commitment (point 6) is SHA-256 in every suite. Cardano names each transaction and block by a 256-bit hash, so a longer hash inside the commitment would not make the evidence stronger.
 
 ## Rationale
 
@@ -140,6 +146,7 @@ Rejected. No choice here depends on the date, and point 5 allows any date to be 
 ### Risks
 
 - **Cardano as evidence of age is incomplete.** [CIP PR #1371](https://github.com/cardano-foundation/CIPs/pull/1371), section 2.8, says a future attacker could forge old signatures "to construct a competing history". It says of the protections against this: "These mechanisms remain open work." Until that is settled, a chain commitment proves age only to a verifier that has a trusted checkpoint.
+- **The chain commitment follows a proposed standard.** CIP-0190 has one implementation and is not yet adopted. A commitment made under it still shows age if the standard changes, because the evidence is the hash in the block. Other tools may then no longer read it.
 - **If Ed25519 fails before suite 2 ships, there is nothing to move to.** Suite 2 verification is the first implementation step for this reason.
 - **`did:peer` has little activity.** Its specification is a v1.0 draft whose repository last changed in May 2025. Only its hash construction is used, which a verifier can implement alone. That hash is fixed at SHA-256.
 - **Paired HPKE is still a draft.** The [IETF draft](https://datatracker.ietf.org/doc/draft-ietf-hpke-pq/) can still change its identifiers. Nothing in Freehold uses it yet.
@@ -153,5 +160,6 @@ Rejected. No choice here depends on the date, and point 5 allows any date to be 
 - [ADR-008](008-positioning-nightframes-passport.md) and [ADR-009](009-atproto-root-identity.md): identity decisions this one builds on
 - [Preimage encoding](../../spec/protocols/preimage-encoding.md) and [terms receipt](../../spec/protocols/terms-receipt.md): the signed structures
 - [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final), [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final): ML-KEM and ML-DSA
+- [Audit anchor protocol](../../spec/protocols/audit-anchor.md): how a chain commitment is made and checked
 - [RFC 9955](https://www.rfc-editor.org/rfc/rfc9955.html): how paired signatures can fail
 - freehold#186 (this decision), #15 (time record), #187 (vault), #188 (transport)

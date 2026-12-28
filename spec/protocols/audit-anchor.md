@@ -1,0 +1,175 @@
+# Audit Anchor Protocol
+
+Version: 0.1 (design)
+
+> **Status:** design only. Nothing implements this page yet. The leaf structure below is not yet in the registry of [`preimage-encoding.md`](preimage-encoding.md), and it has no test vectors.
+
+## Purpose
+
+A terms receipt ([`terms-receipt.md`](terms-receipt.md)) is an operator's signed statement about one request. Its signature shows who made it. Its `served_at` field does not show when, because whoever can forge the signature can write any time.
+
+That matters when a signature algorithm is retired. [ADR-010](../../docs/decisions/010-cryptographic-suites.md) keeps a receipt verifiable after its suite stops being used for signing, provided the receipt is shown to predate the cutoff by something other than its own signature.
+
+An **anchor** is that evidence. Once a day the operator computes one hash over that day's receipts and writes it to Cardano. A receipt that is covered by the hash existed no later than the block that carries it.
+
+An anchor shows an upper bound on a receipt's age. It does not show that the receipt is valid, that the operator kept its conditions, or that the request happened when `served_at` says.
+
+## Terms
+
+- **Batch**: the receipts an operator signed between two closes. The operator closes a batch once a day.
+- **Leaf**: one 32-byte value in the batch's ordered list. A leaf stands for one receipt, or is padding.
+- **Root**: the one hash that commits to the ordered list of leaves. It is the root of a Merkle tree, a tree of hashes in which one receipt can be checked against the root with a short list of other hashes.
+- **Path**: that short list of hashes for one leaf.
+- **Anchor**: the Cardano transaction that carries a root.
+- **Proof**: what an end-user's agent keeps for one receipt, as [The proof](#the-proof) defines it.
+
+## The on-chain record
+
+An anchor is a plain Cardano transaction. It uses no script. Its metadata carries one Proof of Existence record as [CIP-0190](https://cips.cardano.org/cip/CIP-0190) defines it, under metadata label 309.
+
+The record is CIP-0190's list commitment with no other content:
+
+```
+{ "v": 1, "merkle": [ { "alg": "rfc9162-sha256", "root": h'<32 bytes>', "leaf_count": <n> } ] }
+```
+
+- The record has no `items`, no `uris`, no `sigs` and no `enc`.
+- The body is canonical CBOR and travels as an array of byte strings of at most 64 bytes each, as CIP-0190 requires.
+- A transaction carries one record, so one transaction anchors one batch.
+
+CIP-0190 calls this a producer-only commitment: the list of leaves stays with the operator.
+
+NOTE: A generic CIP-0190 verifier cannot confirm this record without the list of leaves. It reports the record as unverifiable, or as failed when it does not support list commitments. An end-user's agent checks one receipt with [Verification](#verification) below.
+
+## The tree
+
+The tree is `rfc9162-sha256`: the binary Merkle tree of [RFC 9162, section 2.1.1](https://www.rfc-editor.org/rfc/rfc9162#section-2.1.1) with SHA-256, over an ordered list of 32-byte leaves. CIP-0190 gives the construction and the inclusion check, `verify_inclusion`, in full. This page adds nothing to either.
+
+### A receipt's leaf
+
+The leaf for a receipt is the SHA-256 of the structure `spal/anchor-leaf/v1`, encoded by the rule of [`preimage-encoding.md`](preimage-encoding.md):
+
+| # | Field | Kind | Width | Description |
+|---|-------|------|-------|-------------|
+| 0 | `domain_sep` | var | — | `spal/anchor-leaf/v1` |
+| 1 | `salt` | fixed | 32 B | Random bytes the operator draws for this one leaf |
+| 2 | `receipt` | var | — | The canonical bytes of the receipt, the bytes its signature covers |
+| 3 | `signature` | var | — | The receipt's signature |
+
+The salt stops a reader from testing guesses. A path contains hashes that cover other receipts in the batch, and a receipt for a refused or repeated request can be guessed. With a salt, a hash in a path reveals nothing about the receipt behind it.
+
+### Padding
+
+On chain, `leaf_count` is public. The operator hides the number of receipts by adding padding leaves. A padding leaf is 32 random bytes.
+
+- The list has `max(1024, p)` leaves, where `p` is the smallest power of two that is at least the number of receipts.
+- The operator shuffles receipts and padding into a random order before it builds the tree. A leaf's position then reveals nothing about how many receipts the batch holds.
+- A day with no receipts is anchored as 1,024 padding leaves.
+
+A batch therefore reveals its size only as a power of two, and nothing below 1,024.
+
+### What the operator keeps
+
+The operator keeps, for every batch: the ordered list of leaves, the salt of each receipt's leaf, and the anchor's transaction. It writes these to disk before it submits the transaction.
+
+NOTE: Without the ordered list, no path can be computed and the anchor proves nothing for any receipt. The operator must keep the list for as long as a receipt in it may need a proof, and for [Renewal](#renewal).
+
+## Schedule
+
+- The operator closes a batch once a day, at a time it chooses and keeps to.
+- Every receipt the operator signs enters exactly one batch: the next one to close after the operator signed it. The receipt's `served_at` plays no part in this.
+- The operator submits the anchor within 24 hours of the close.
+- The operator anchors every day, with or without receipts.
+
+A fixed schedule reveals that the operator is running, and nothing about its traffic.
+
+The operator therefore submits a receipt's anchor within two days of signing the receipt: at most one day until the batch closes, and at most one more until submission. The proof exists once the anchor's block is settled, which a failed submission delays. Until then, the end-user's agent has only its own storage as evidence of the receipt's age, which ADR-010 also accepts.
+
+If a submission fails, the operator retries with the same list of leaves. A late anchor is still an anchor, and it shows the later block.
+
+## The proof
+
+A proof is a JSON object:
+
+| Field | What it says |
+|---|---|
+| `version` | `1` |
+| `tree` | The tree algorithm, `rfc9162-sha256` |
+| `salt` | The salt of this receipt's leaf, in hex |
+| `leaf_index` | The leaf's position in the list, from 0 |
+| `leaf_count` | The number of leaves in the list |
+| `path` | The hashes from the leaf to the root, in hex, in the order `verify_inclusion` takes them |
+| `network` | The Cardano network: `mainnet`, `preprod` or `preview` |
+| `transaction` | The anchor's complete transaction, as the CBOR bytes the network accepted, in hex |
+| `block_height` | The height of the block that holds the transaction |
+| `block_hash` | That block's hash, in hex |
+| `slot` | That block's slot |
+
+The proof names its tree algorithm so that a later version of this page can add another without changing what `version: 1` proofs mean.
+
+The operator serves a proof on request to the end-user's agent that holds the receipt. How the request travels is not specified yet (see [Open questions](#open-questions)). The agent stores the proof beside the receipt, under the same key.
+
+## Verification
+
+An end-user's agent accepts a proof for a receipt it holds only when all of the following hold.
+
+1. `version` is `1` and `tree` is `rfc9162-sha256`.
+2. The agent computes the leaf from `salt`, the receipt's canonical bytes and its signature.
+3. `verify_inclusion` over the leaf, `leaf_index`, `leaf_count` and `path` returns a root.
+4. The transaction's metadata holds exactly one label-309 record. Read from the transaction's own bytes, the record has one `merkle` entry whose `alg` is `rfc9162-sha256`, whose `root` equals the root of step 3, and whose `leaf_count` equals the proof's.
+5. The metadata is the metadata the transaction commits to: its Blake2b-256 hash equals the auxiliary data hash in the transaction body.
+6. The transaction is in the block the proof names, on the network the proof names. The transaction's ID is the Blake2b-256 hash of its body.
+7. The block is settled. The threshold is the agent's to choose and document. CIP-0190 recommends at least 15 blocks.
+
+The receipt then existed no later than the block's time.
+
+### What step 6 rests on
+
+A Cardano block header holds one hash of the whole block body. It offers no short proof that one transaction is in a block ([CIP-0178](https://cips.cardano.org/cip/CIP-0178) proposes one). The agent therefore checks step 6 in one of two ways:
+
+- It fetches the block from a node and hashes it. This trusts no one for the block's content.
+- It asks one or more indexers. This trusts them.
+
+Either way, the agent trusts its source for which chain is the real one. The proof keeps the block's height and hash so that the same check can be made later against a checkpoint the verifier trusts. ADR-010 records why that matters: Cardano's own move to post-quantum signatures is not settled.
+
+## What an anchor reveals
+
+To anyone who reads the chain:
+
+- The wallet that pays for the anchors, and so that one party anchors daily.
+- The size of each batch as a power of two, and nothing below 1,024.
+
+To an end-user who holds a proof: nothing about any other receipt.
+
+An anchor names no operator and no end-user, and carries nothing derived from a request.
+
+## What an operator can and cannot do
+
+- It cannot give a receipt an earlier date than its anchor. The block's time is an upper bound that the operator does not control.
+- It can leave a receipt out of a batch, or refuse to serve a proof. The end-user's agent then has no proof for that receipt, can see that it has none, and falls back on its own storage.
+- It can anchor receipts it never issued. That harms no one.
+
+## Renewal
+
+SHA-256 is the only tree hash CIP-0190 offers, and Cardano names every transaction and block by a 256-bit hash. An anchor is as strong as those hashes and no stronger.
+
+When a stronger tree or a stronger chain commitment is available, the operator anchors again: a new anchor that covers each earlier batch's list of leaves and its earlier anchor. The earlier proof shows the receipt existed by the first block, and the new anchor carries that forward under the stronger hash. This must happen while the earlier hash is still trusted.
+
+The format of a renewal anchor is not specified yet.
+
+## Open questions
+
+- **Transport for proofs.** How the end-user's agent asks the operator for a proof, and whether the operator can push one.
+- **Identity transitions.** ADR-010, point 7, needs evidence of age for a record that moves an identity to a new suite. This page does not anchor those records.
+- **Other records.** This page anchors receipts. The operator's record also holds refusals and failed requests, and the end-user's agent keeps its own record of each model call. CIP-0190 lets one record carry several list commitments, so these could be added without a second transaction.
+- **Anchoring by the end-user's agent.** An end-user who anchors their own records does not depend on the operator, and needs a funded wallet.
+- **Renewal format.**
+- **CIP-0190 is a proposed standard with one implementation.** Its author was asked about longer hashes, padding and a format for one leaf's proof in [cardano-foundation/CIPs#1379](https://github.com/cardano-foundation/CIPs/issues/1379). If it changes before it is adopted, anchors already made still show age, because the evidence is the hash in the block.
+
+## References
+
+- [CIP-0190](https://cips.cardano.org/cip/CIP-0190): Proof of Existence Transaction Metadata
+- [CIP-0010](https://cips.cardano.org/cip/CIP-0010): the metadata label registry, where label 309 is reserved
+- [RFC 9162](https://www.rfc-editor.org/rfc/rfc9162): the Merkle tree
+- [ADR-010](../../docs/decisions/010-cryptographic-suites.md): suites, and how a record's age is shown
+- [`terms-receipt.md`](terms-receipt.md) and [`preimage-encoding.md`](preimage-encoding.md)
