@@ -60,7 +60,7 @@ The salt stops a reader from testing guesses. A path contains hashes that cover 
 
 ### Padding
 
-On chain, `leaf_count` is public. The operator hides the number of receipts by adding padding leaves. A padding leaf is 32 random bytes.
+On chain, `leaf_count` is public. The operator hides the number of receipts by adding padding leaves.
 
 - The list has `max(1024, p)` leaves, where `p` is the smallest power of two that is at least the number of receipts.
 - The operator shuffles receipts and padding into a random order before it builds the tree. A leaf's position then reveals nothing about how many receipts the batch holds.
@@ -68,9 +68,13 @@ On chain, `leaf_count` is public. The operator hides the number of receipts by a
 
 A batch therefore reveals its size only as a power of two, and nothing below 1,024.
 
+The operator draws 32 random bytes for each batch, the **batch secret**. The padding leaf at position `i` of the list is `HMAC-SHA-256(batch secret, i)`, with `i` as a 4-byte big-endian integer. Without the secret, a padding leaf cannot be told from a receipt's leaf.
+
+An operator can later show that a batch held no more than a given number of receipts. It gives an auditor the batch secret and the ordered list of leaves. The auditor checks that the list gives the root on chain, recomputes the padding leaf for every position, and counts the positions that differ. That count is an upper bound, because a leaf that is not padding need not be a receipt. The list reveals nothing about any receipt, because each receipt's leaf is salted.
+
 ### What the operator keeps
 
-The operator keeps, for every batch: the ordered list of leaves, the salt of each receipt's leaf, and the anchor's transaction. It writes these to disk before it submits the transaction.
+The operator keeps, for every batch: the ordered list of leaves, the batch secret, the salt of each receipt's leaf, and the anchor's transaction. It writes these to disk before it submits the transaction.
 
 NOTE: Without the ordered list, no path can be computed and the anchor proves nothing for any receipt. The operator must keep the list for as long as a receipt in it may need a proof, and for [Renewal](#renewal).
 
@@ -144,6 +148,7 @@ An anchor names no operator and no end-user, and carries nothing derived from a 
 - It cannot give a receipt an earlier date than its anchor. The block's time is an upper bound that the operator does not control.
 - It can leave a receipt out of a batch, or refuse to serve a proof. The end-user's agent then has no proof for that receipt, can see that it has none, and falls back on its own storage.
 - It can anchor receipts it never issued. That harms no one.
+- It cannot pass a receipt off as padding to an auditor once it reveals the batch secret, so it cannot understate a batch. It can overstate one with leaves that are neither, and it can refuse to reveal the secret.
 
 ## Renewal
 
