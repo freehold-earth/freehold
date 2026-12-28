@@ -83,7 +83,7 @@ NOTE: Without the ordered list, no path can be computed and the anchor proves no
 
 A fixed schedule reveals that the operator is running, and nothing about its traffic.
 
-An anchor is therefore submitted up to two days after the request. The proof exists once the anchor's block is settled, which a failed submission delays. Until then, the end-user's agent has only its own storage as evidence of the receipt's age, which ADR-010 also accepts.
+The operator therefore submits a receipt's anchor within two days of signing the receipt: at most one day until the batch closes, and at most one more until submission. The proof exists once the anchor's block is settled, which a failed submission delays. Until then, the end-user's agent has only its own storage as evidence of the receipt's age, which ADR-010 also accepts.
 
 If a submission fails, the operator retries with the same list of leaves. A late anchor is still an anchor, and it shows the later block.
 
