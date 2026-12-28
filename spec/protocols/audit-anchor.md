@@ -23,6 +23,15 @@ An anchor shows an upper bound on a receipt's age. It does not show that the rec
 - **Anchor**: the Cardano transaction that carries a root.
 - **Proof**: what an end-user's agent keeps for one receipt, as [The proof](#the-proof) defines it.
 
+## Pinned versions
+
+Neither document this page builds on is final, so the page follows each at one fixed commit:
+
+- CIP-0190 at [`58b4dd1`](https://github.com/cardano-foundation/CIPs/blob/58b4dd1417e139595dfabc92467d49bb3ffc0a07/CIP-0190/README.md) of `cardano-foundation/CIPs`.
+- The inclusion certificate at [`a51bad8`](https://github.com/cardanowall/label-309/blob/a51bad8d31669ccbf533bac6ec8c39dd38ff0388/spec/inclusion-certificate.md) of `cardanowall/label-309`.
+
+A later change to either document does not change this page. Following a newer commit is a change to this page, and it gets a new version when it changes what is written or accepted.
+
 ## The on-chain record
 
 An anchor is a plain Cardano transaction. It uses no script. Its metadata carries one Proof of Existence record as [CIP-0190](https://cips.cardano.org/cip/CIP-0190) defines it, under metadata label 309.
@@ -93,7 +102,7 @@ If a submission fails, the operator retries with the same list of leaves. A late
 
 ## The proof
 
-A proof is a JSON object. It wraps an inclusion certificate, the format that the CIP-0190 tooling defines for showing that one leaf is under a root ([inclusion certificate](https://github.com/cardanowall/label-309/blob/main/spec/inclusion-certificate.md), JSON form, `label-309-inclusion-certificate-v1`). It adds the three things a certificate does not carry.
+A proof is a JSON object. It wraps an inclusion certificate, the format that the CIP-0190 tooling defines for showing that one leaf is under a root ([inclusion certificate](https://github.com/cardanowall/label-309/blob/a51bad8d31669ccbf533bac6ec8c39dd38ff0388/spec/inclusion-certificate.md), JSON form, `label-309-inclusion-certificate-v1`). It adds the three things a certificate does not carry.
 
 | Field | What it says |
 |---|---|
@@ -169,9 +178,9 @@ The format of a renewal anchor is not specified yet.
 
 ## References
 
-- [CIP-0190](https://cips.cardano.org/cip/CIP-0190): Proof of Existence Transaction Metadata
+- [CIP-0190](https://github.com/cardano-foundation/CIPs/blob/58b4dd1417e139595dfabc92467d49bb3ffc0a07/CIP-0190/README.md): Proof of Existence Transaction Metadata, at the pinned commit
 - [CIP-0010](https://cips.cardano.org/cip/CIP-0010): the metadata label registry, where label 309 is reserved
-- [Inclusion certificate](https://github.com/cardanowall/label-309/blob/main/spec/inclusion-certificate.md): the format a proof wraps
+- [Inclusion certificate](https://github.com/cardanowall/label-309/blob/a51bad8d31669ccbf533bac6ec8c39dd38ff0388/spec/inclusion-certificate.md): the format a proof wraps, at the pinned commit
 - [RFC 9162](https://www.rfc-editor.org/rfc/rfc9162): the Merkle tree
 - [ADR-010](../../docs/decisions/010-cryptographic-suites.md): suites, and how a record's age is shown
 - [`terms-receipt.md`](terms-receipt.md) and [`preimage-encoding.md`](preimage-encoding.md)
