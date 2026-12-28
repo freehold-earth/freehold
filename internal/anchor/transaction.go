@@ -3,7 +3,6 @@ package anchor
 import (
 	"bytes"
 	"crypto/sha256"
-	"errors"
 	"fmt"
 
 	"golang.org/x/crypto/blake2b"
@@ -23,20 +22,6 @@ const (
 	transactionLength = 4
 )
 
-var (
-	// errChunkTooLong means a byte string of a record's chunk array is longer than the ledger accepts.
-	errChunkTooLong = errors.New("a chunk of the record is longer than 64 bytes")
-
-	// errMalformed means bytes are not CBOR, or not the CBOR of what they should be.
-	errMalformed = errors.New("not well-formed")
-
-	// errNoRecord means a transaction's metadata holds nothing under MetadataLabel.
-	errNoRecord = errors.New("transaction carries no record")
-
-	// errUnbound means a transaction's body does not commit to the metadata beside it.
-	errUnbound = errors.New("transaction does not commit to its metadata")
-)
-
 // carried is what a transaction's own bytes say about the record it carries.
 type carried struct {
 	// id is the transaction's ID.
@@ -44,6 +29,34 @@ type carried struct {
 
 	// record is the bytes of the record under MetadataLabel.
 	record []byte
+}
+
+// auxiliaryHash returns the auxiliary data hash that body, a transaction body, states.
+// It returns nil when body states none.
+func auxiliaryHash(body []byte) ([]byte, error) {
+	var hash []byte
+	found := false
+
+	reader := cborReader{rest: body}
+	err := reader.uintMap(func(key uint64) error {
+		if key != bodyAuxiliaryHashKey {
+			return reader.skip(1)
+		}
+		if found {
+			return fmt.Errorf("%w: a transaction body with two auxiliary data hashes", errMalformed)
+		}
+		found = true
+
+		var err error
+		hash, err = reader.byteString()
+
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return hash, nil
 }
 
 // carriedRecord returns the ID of transaction and the record that it commits to.
@@ -95,34 +108,6 @@ func carriedRecord(transaction []byte) (carried, error) {
 	}
 
 	return carried{id: blake2b.Sum256(body), record: record}, nil
-}
-
-// auxiliaryHash returns the auxiliary data hash that body, a transaction body, states.
-// It returns nil when body states none.
-func auxiliaryHash(body []byte) ([]byte, error) {
-	var hash []byte
-	found := false
-
-	reader := cborReader{rest: body}
-	err := reader.uintMap(func(key uint64) error {
-		if key != bodyAuxiliaryHashKey {
-			return reader.skip(1)
-		}
-		if found {
-			return fmt.Errorf("%w: a transaction body with two auxiliary data hashes", errMalformed)
-		}
-		found = true
-
-		var err error
-		hash, err = reader.byteString()
-
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	return hash, nil
 }
 
 // joinChunks returns the bytes that value carries, where value is the CBOR of a record's chunk array.

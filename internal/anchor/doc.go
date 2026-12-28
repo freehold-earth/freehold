@@ -6,7 +6,7 @@
 //
 // NewBatch builds a batch.
 // Batch.Record is what the transaction carries, and Batch.Proof is the proof for one receipt.
-// Proof.Check checks a proof against a receipt.
+// Check checks a proof against a receipt.
 //
 // The package reads no chain and stores nothing.
 package anchor

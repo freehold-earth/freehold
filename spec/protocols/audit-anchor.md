@@ -122,11 +122,11 @@ The operator serves a proof on request to the end-user's agent that holds the re
 
 An end-user's agent accepts a proof for a receipt it holds only when all of the following hold. Names such as `merkle.root` are fields of the certificate.
 
-1. `version` is `1`. The certificate's `format` is `label-309-inclusion-certificate-v1`, its `merkle.tree_alg` is `rfc9162-sha256`, its `anchor.chain` is `cardano`, and it has exactly one item.
+1. `version` is `1`. The certificate's `format` is `label-309-inclusion-certificate-v1`, its `merkle.tree_alg` is `rfc9162-sha256`, its `anchor.chain` is `cardano`, its `anchor.metadata_label` is `309`, and it has exactly one item. The agent ignores a member that this page and the certificate's format do not define.
 2. The agent computes the leaf from `salt`, the receipt's canonical bytes and its signature. The item's `leaf` equals it.
 3. `verify_inclusion` over the leaf, the item's `index`, `merkle.tree_size` and the item's `proof` returns `merkle.root`. The agent ignores the item's `verified` field.
-4. The transaction's metadata holds exactly one label-309 record. Read from the transaction's own bytes, the record has one `merkle` entry whose `alg` is `rfc9162-sha256`, whose `root` equals `merkle.root`, and whose `leaf_count` equals `merkle.tree_size`.
-5. The metadata is the metadata the transaction commits to: its Blake2b-256 hash equals the auxiliary data hash in the transaction body.
+4. The transaction's metadata holds exactly one label-309 record. Read from the transaction's own bytes, the record is the one [The on-chain record](#the-on-chain-record) defines and nothing more: one `merkle` entry whose `alg` is `rfc9162-sha256`, whose `root` equals `merkle.root`, and whose `leaf_count` equals `merkle.tree_size`. A record has one canonical encoding, so the agent can compare bytes.
+5. The record is in auxiliary data that the transaction commits to. Auxiliary data is the part of a transaction that holds its metadata, alone or beside scripts. The Blake2b-256 hash of the whole auxiliary data, over its bytes as the transaction gives them, equals the auxiliary data hash in the transaction body. The agent checks this hash before it reads the metadata.
 6. The transaction's ID, the Blake2b-256 hash of its body, equals `anchor.tx_hash`. The transaction is in the block that `block_hash` and `anchor.block_height` name, on the network that `anchor.network` names.
 7. The block is settled. The threshold is the agent's to choose and document. CIP-0190 recommends at least 15 blocks.
 
@@ -171,7 +171,7 @@ The format of a renewal anchor is not specified yet.
 
 - **Transport for proofs.** How the end-user's agent asks the operator for a proof, and whether the operator can push one.
 - **Identity transitions.** ADR-010, point 7, needs evidence of age for a record that moves an identity to a new suite. This page does not anchor those records.
-- **Other records.** This page anchors receipts. The operator's record also holds refusals and failed requests, and the end-user's agent keeps its own record of each model call. CIP-0190 lets one record carry several list commitments, so these could be added without a second transaction.
+- **Other records.** This page anchors receipts. The operator's record also holds refusals and failed requests, and the end-user's agent keeps its own record of each model call. CIP-0190 lets one record carry several list commitments, so these could be added without a second transaction. Step 4 of [Verification](#verification) refuses a record that holds more than the one commitment, so a proof for such a record needs a new `version`. This question must be settled before the check ships in the end-user's agent, because after that every agent has to be updated before an operator writes such a record.
 - **Anchoring by the end-user's agent.** An end-user who anchors their own records does not depend on the operator, and needs a funded wallet.
 - **Renewal format.**
 - **CIP-0190 is a proposed standard with one implementation.** Its author confirmed in [cardano-foundation/CIPs#1379](https://github.com/cardano-foundation/CIPs/issues/1379) that version 1 fixes the root at 32 bytes, that no version 2 is scheduled, and that padding with random leaves is valid. The inclusion certificate is an informative companion document in the implementation's repository, and the CIP does not link it yet. If either changes before the standard is adopted, anchors already made still show age, because the evidence is the hash in the block.
