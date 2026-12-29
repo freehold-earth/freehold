@@ -282,6 +282,7 @@ def build_vectors() -> dict:
     authorization = STRUCTURES["did_authorization_record"]
     approval = STRUCTURES["did_approval_attestation"]
     receipt = STRUCTURES["terms_receipt"]
+    anchor_leaf = STRUCTURES["anchor_leaf"]
 
     vectors = [
         _vector(
@@ -549,6 +550,32 @@ def build_vectors() -> dict:
         ),
     ]
 
+    served = next(vector for vector in vectors if vector["name"] == "receipt-served")
+    vectors.append(
+        _vector(
+            "anchor-leaf-receipt-served",
+            anchor_leaf,
+            [
+                _var("domain_sep", anchor_leaf.domain_separator),
+                _fixed("salt", "dd" * 32, 32),
+                _var_hex(
+                    "receipt",
+                    served["encoding_hex"],
+                    note="the whole encoding of the vector receipt-served",
+                ),
+                _var_hex(
+                    "signature",
+                    "ee" * 64,
+                    note="a placeholder of an Ed25519 signature's length, not a valid signature",
+                ),
+            ],
+            note=(
+                "The bytes an operator hashes with SHA-256 to place one receipt in a batch. "
+                "The receipt's bytes and its signature are bound as given."
+            ),
+        )
+    )
+
     adversarial = [
         _adversarial(
             "boundary-move-two-fields",
@@ -617,7 +644,7 @@ def build_vectors() -> dict:
     ]
 
     return {
-        "version": "1.7",
+        "version": "1.8",
         "spec": "protocols/preimage-encoding.md",
         "description": (
             "Canonical preimage encoding test vectors. Values are ENCODINGS "
@@ -638,6 +665,7 @@ def build_vectors() -> dict:
             "spal/did-authorization/v2": "DID authorization record (ephemeral DID to root DID)",
             "spal/did-approval/v1": "DID approval attestation (ephemeral DID holder to a request)",
             "spal/receipt/v1": "terms receipt (an operator's signed commitment for one request)",
+            "spal/anchor-leaf/v1": "audit anchor leaf (one receipt's entry in a batch on Cardano)",
             "spal/payment/v2": "payment commitment (nested in spal-pubin)",
         },
         "retired_domain_separators": {

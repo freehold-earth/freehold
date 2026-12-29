@@ -1,9 +1,15 @@
 # Canonical Preimage Encoding
 
-Version: 1.7
+Version: 1.8
 
 ## Changelog
 
+- **1.8** — Added the audit anchor leaf structure (`spal/anchor-leaf/v1`,
+  #15): what an operator hashes to place one terms receipt in a daily batch
+  whose root is written to Cardano. Four fields: a salt, the receipt's signed
+  bytes and its signature. It is hashed, not signed; the protocol around it is
+  `audit-anchor.md`. Existing structures are unchanged; test vectors
+  regenerated with one worked encoding for the new structure.
 - **1.7** — Added the terms receipt structure (`spal/receipt/v1`, #147): what
   an operator signs for one request it served under a terms hash, so the
   end-user has the operator's own commitment beside their own record. Twelve
@@ -193,6 +199,7 @@ use one of these strings verbatim and MUST NOT invent its own.
 | `spal/did-authorization/v2` | DID authorization record | active |
 | `spal/did-approval/v1` | DID approval attestation | active |
 | `spal/receipt/v1` | Terms receipt | active |
+| `spal/anchor-leaf/v1` | Audit anchor leaf | active |
 | `spal/payment/v2` | Payment commitment (nested in the public input) | active |
 | `spal/did-authorization/v1` | superseded by `/v2` (#92), which appends `root_key_id`; shipped in freehold-preimage 0.3.0 and identity 0.3.0 | retired |
 | `spal/pubin/v1` | reserved; this namespace's `/v1` was superseded by `/v2` (as `PCI/spal-pubin/v1`) before any implementation existed | retired |
@@ -495,6 +502,30 @@ refuses a receipt that carries one. The conditions in fields 7 to 11 are the
 operator's commitment for this one request; whether their values are in
 their field's set and satisfy the end-user's rule is the verifier's judgement
 (`terms-receipt.md`), not the encoding's.
+
+### 7. Audit anchor leaf — `spal/anchor-leaf/v1`
+
+What an operator hashes to place one terms receipt (structure 6) in a batch
+whose root it writes to Cardano. The leaf is the SHA-256 of these bytes. The
+structure is hashed and never signed. The protocol around it, the batch, the
+tree and the proof an end-user's agent checks, is
+[`audit-anchor.md`](audit-anchor.md).
+
+> **Status:** encoded by the spec package (`spec/src/freehold_preimage`) and
+> by the Go anchor package (`internal/anchor`), both tested byte-for-byte
+> against the vector below.
+
+| # | Field | Kind | Width | Description |
+|---|-------|------|-------|-------------|
+| 0 | `domain_sep` | var | — | `spal/anchor-leaf/v1` |
+| 1 | `salt` | fixed | 32 B | Random bytes the operator draws for this one leaf |
+| 2 | **`receipt`** | var | — | The canonical bytes of the receipt: the whole preimage of structure 6, the bytes its signature covers |
+| 3 | **`signature`** | var | — | The receipt's signature, as raw bytes |
+
+`receipt` and `signature` are opaque inputs to this structure: it binds them
+and checks neither. The signature is variable-length because its width
+belongs to the receipt's suite and not to this structure. The salt keeps a
+leaf from being matched against a guessed receipt (`audit-anchor.md`).
 
 ## Cardano Guidance
 
