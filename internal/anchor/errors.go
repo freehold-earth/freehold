@@ -15,6 +15,9 @@ var (
 	// ErrRandom is returned when the source of random bytes fails or runs out.
 	ErrRandom = errors.New("random source failed")
 
+	// ErrSaved is returned when a directory does not hold a batch as Batch.Save writes one.
+	ErrSaved = errors.New("not a saved batch")
+
 	// ErrSigned is returned when a receipt is not valid, or lacks its signed bytes or signature.
 	ErrSigned = errors.New("receipt is not valid or not complete")
 
