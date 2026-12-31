@@ -65,6 +65,8 @@ The leaf for a receipt is the SHA-256 of the structure `spal/anchor-leaf/v1`, wh
 | 2 | `receipt` | var | — | The canonical bytes of the receipt, the bytes its signature covers |
 | 3 | `signature` | var | — | The receipt's signature |
 
+The operator names a receipt among its batches by the SHA-256 of the structure `spal/anchor-receipt/v1`, also registered there: the same receipt bytes and signature with no salt. The name is how the operator finds a receipt's leaf when a proof is asked for. It is never written on chain or put in a proof, because a name with no salt can be tested against a guessed receipt.
+
 The salt stops a reader from testing guesses. A path contains hashes that cover other receipts in the batch, and a receipt for a refused or repeated request can be guessed. With a salt, a hash in a path reveals nothing about the receipt behind it.
 
 ### Padding
@@ -83,7 +85,7 @@ An operator can later show that a batch held no more than a given number of rece
 
 ### What the operator keeps
 
-The operator keeps, for every batch: the ordered list of leaves, the batch secret, the salt of each receipt's leaf, and the anchor's transaction. It writes these to disk before it submits the transaction.
+The operator keeps, for every batch: the ordered list of leaves, the batch secret, the name, place and salt of each receipt's leaf, and the anchor's transaction. It writes these to disk before it submits the transaction.
 
 NOTE: Without the ordered list, no path can be computed and the anchor proves nothing for any receipt. The operator must keep the list for as long as a receipt in it may need a proof, and for [Renewal](#renewal).
 

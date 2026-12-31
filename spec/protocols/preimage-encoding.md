@@ -1,9 +1,15 @@
 # Canonical Preimage Encoding
 
-Version: 1.8
+Version: 1.9
 
 ## Changelog
 
+- **1.9** — Added the audit anchor receipt name (`spal/anchor-receipt/v1`,
+  #15): what an operator hashes to name one terms receipt among its batches.
+  Two fields, the receipt's signed bytes and its signature: the leaf of
+  structure 7 without the salt. It is hashed, not signed. Existing structures
+  are unchanged; test vectors regenerated with one worked encoding for the new
+  structure.
 - **1.8** — Added the audit anchor leaf structure (`spal/anchor-leaf/v1`,
   #15): what an operator hashes to place one terms receipt in a daily batch
   whose root is written to Cardano. Four fields: a salt, the receipt's signed
@@ -200,6 +206,7 @@ use one of these strings verbatim and MUST NOT invent its own.
 | `spal/did-approval/v1` | DID approval attestation | active |
 | `spal/receipt/v1` | Terms receipt | active |
 | `spal/anchor-leaf/v1` | Audit anchor leaf | active |
+| `spal/anchor-receipt/v1` | Audit anchor receipt name | active |
 | `spal/payment/v2` | Payment commitment (nested in the public input) | active |
 | `spal/did-authorization/v1` | superseded by `/v2` (#92), which appends `root_key_id`; shipped in freehold-preimage 0.3.0 and identity 0.3.0 | retired |
 | `spal/pubin/v1` | reserved; this namespace's `/v1` was superseded by `/v2` (as `PCI/spal-pubin/v1`) before any implementation existed | retired |
@@ -526,6 +533,31 @@ tree and the proof an end-user's agent checks, is
 and checks neither. The signature is variable-length because its width
 belongs to the receipt's suite and not to this structure. The salt keeps a
 leaf from being matched against a guessed receipt (`audit-anchor.md`).
+
+### 8. Audit anchor receipt name — `spal/anchor-receipt/v1`
+
+What an operator hashes to name one terms receipt (structure 6) among its
+batches. The name is the SHA-256 of these bytes. The operator keeps it beside
+the place and the salt of the receipt's leaf, and finds the receipt by it when
+a proof is asked for. The structure is hashed and never signed.
+
+> **Status:** encoded by the spec package (`spec/src/freehold_preimage`) and
+> by the Go anchor package (`internal/anchor`), both tested byte-for-byte
+> against the vector below.
+
+| # | Field | Kind | Width | Description |
+|---|-------|------|-------|-------------|
+| 0 | `domain_sep` | var | — | `spal/anchor-receipt/v1` |
+| 1 | **`receipt`** | var | — | The canonical bytes of the receipt: the whole preimage of structure 6, the bytes its signature covers |
+| 2 | **`signature`** | var | — | The receipt's signature, as raw bytes |
+
+The name covers the same two inputs as the leaf of structure 7 and has no
+salt, so anyone who holds the receipt can compute it, and two receipts have
+one name only when they are the same receipt. A receipt's own `request_id`
+cannot serve: it may be empty, and nothing makes it unique. Because the name
+has no salt, a guessed receipt can be tested against it. It is therefore kept
+by the operator and sent only by a party that holds the receipt, and it is
+never written on chain or put in a proof.
 
 ## Cardano Guidance
 

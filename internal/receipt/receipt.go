@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"time"
@@ -121,6 +122,30 @@ func Sign(key ed25519.PrivateKey, statement Statement) (Receipt, error) {
 	}
 
 	return statement.receipt(operatorDID, ed25519.Sign(key, signed)), nil
+}
+
+// Signed returns the canonical bytes that the receipt's signature covers, and the signature as raw bytes.
+// It returns ErrReceipt when a member of the receipt is not valid, or its operator DID names no signing key.
+// NOTE: Signed does not verify the signature.
+func (r Receipt) Signed() (message []byte, signature []byte, err error) {
+	// The reader checks every member, so the receipt is read back from its wire form.
+	encoded, err := json.Marshal(r)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: %w", ErrReceipt, err)
+	}
+	parsed, err := read(encoded)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: %w", ErrReceipt, err)
+	}
+	if _, err := didkey.PublicKey(parsed.operator); err != nil {
+		return nil, nil, fmt.Errorf("%w: the operator DID names no signing key", ErrReceipt)
+	}
+	message, err = parsed.statement.signedBytes(parsed.operator)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: %w", ErrReceipt, err)
+	}
+
+	return message, parsed.signature, nil
 }
 
 // receipt returns the wire form of the statement, signed by operatorDID with signature.

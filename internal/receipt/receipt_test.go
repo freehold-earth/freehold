@@ -26,6 +26,48 @@ const (
 	testSeedHex = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"
 )
 
+func TestReceipt_Signed(t *testing.T) {
+	statement := testStatement(t)
+	made, err := Sign(testKey(t), statement)
+	require.NoError(t, err)
+
+	message, signature, err := made.Signed()
+	require.NoError(t, err)
+
+	want, err := statement.signedBytes(testDID)
+	require.NoError(t, err)
+	require.Equal(t, want, message)
+	public, err := didkey.PublicKey(testDID)
+	require.NoError(t, err)
+	require.True(t, ed25519.Verify(public, message, signature))
+
+	t.Run("a receipt with a member that is not valid", func(t *testing.T) {
+		changed := made
+		changed.Nonce = "not hex"
+
+		_, _, err := changed.Signed()
+		require.ErrorIs(t, err, ErrReceipt)
+	})
+
+	t.Run("a receipt with no signature", func(t *testing.T) {
+		changed := made
+		changed.Signature = ""
+
+		_, _, err := changed.Signed()
+		require.ErrorIs(t, err, ErrReceipt)
+	})
+
+	for _, operator := range []string{"", "not-a-did", "did:web:operator.example"} {
+		t.Run("an operator DID that names no key: "+operator, func(t *testing.T) {
+			changed := made
+			changed.OperatorDID = operator
+
+			_, _, err := changed.Signed()
+			require.ErrorIs(t, err, ErrReceipt)
+		})
+	}
+}
+
 func TestSign(t *testing.T) {
 	key := testKey(t)
 	statement := testStatement(t)

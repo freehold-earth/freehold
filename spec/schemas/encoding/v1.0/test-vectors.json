@@ -1,5 +1,5 @@
 {
-  "version": "1.8",
+  "version": "1.9",
   "spec": "protocols/preimage-encoding.md",
   "description": "Canonical preimage encoding test vectors. Values are ENCODINGS (hash-agnostic); no hash function is applied. Fixed digest inputs use recognisable placeholder byte patterns.",
   "encoding_rule": {
@@ -17,6 +17,7 @@
     "spal/did-approval/v1": "DID approval attestation (ephemeral DID holder to a request)",
     "spal/receipt/v1": "terms receipt (an operator's signed commitment for one request)",
     "spal/anchor-leaf/v1": "audit anchor leaf (one receipt's entry in a batch on Cardano)",
+    "spal/anchor-receipt/v1": "audit anchor receipt name (finds a receipt in a batch)",
     "spal/payment/v2": "payment commitment (nested in spal-pubin)"
   },
   "retired_domain_separators": {
@@ -777,6 +778,32 @@
         }
       ],
       "encoding_hex": "000000137370616c2f616e63686f722d6c6561662f7631dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd000000db0000000f7370616c2f726563656970742f7631000000176469643a6b65793a7a364d6b6f70657261746f72373839aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaccccccccccccccccccccccccccccccccbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb0000000c7265712d376633653261316300000000687ca840000000126665646572617465645f6f70657261746f72000000000000000000000009666f7262696464656e00000009666f7262696464656e00000009666f7262696464656e00000040eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    },
+    {
+      "name": "anchor-receipt-served",
+      "structure": "anchor_receipt",
+      "domain_sep": "spal/anchor-receipt/v1",
+      "note": "The bytes an operator hashes with SHA-256 to name one receipt among its batches. They are the bytes of anchor-leaf-receipt-served without the salt.",
+      "fields": [
+        {
+          "name": "domain_sep",
+          "kind": "var",
+          "value_utf8": "spal/anchor-receipt/v1"
+        },
+        {
+          "name": "receipt",
+          "kind": "var",
+          "value_hex": "0000000f7370616c2f726563656970742f7631000000176469643a6b65793a7a364d6b6f70657261746f72373839aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaccccccccccccccccccccccccccccccccbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb0000000c7265712d376633653261316300000000687ca840000000126665646572617465645f6f70657261746f72000000000000000000000009666f7262696464656e00000009666f7262696464656e00000009666f7262696464656e",
+          "note": "the whole encoding of the vector receipt-served"
+        },
+        {
+          "name": "signature",
+          "kind": "var",
+          "value_hex": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "note": "a placeholder of an Ed25519 signature's length, not a valid signature"
+        }
+      ],
+      "encoding_hex": "000000167370616c2f616e63686f722d726563656970742f7631000000db0000000f7370616c2f726563656970742f7631000000176469643a6b65793a7a364d6b6f70657261746f72373839aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaccccccccccccccccccccccccccccccccbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb0000000c7265712d376633653261316300000000687ca840000000126665646572617465645f6f70657261746f72000000000000000000000009666f7262696464656e00000009666f7262696464656e00000009666f7262696464656e00000040eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
     }
   ],
   "adversarial": [

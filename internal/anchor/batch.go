@@ -25,42 +25,58 @@ const (
 // Batch is the ordered list of leaves that one anchor commits to.
 // A Batch is made by NewBatch and does not change.
 type Batch struct {
+	// index maps the name of each receipt to its place in placed.
+	index map[[sha256.Size]byte]int
+
 	// leaves is the ordered list, receipts and padding.
 	leaves [][sha256.Size]byte
 
-	// placed says where each receipt is, in the order the receipts were given.
+	// placed says where each receipt is, in the order the receipts were first given.
 	placed []placement
 
 	// root is the root of the tree over leaves.
 	root [sha256.Size]byte
 
 	// secret is the batch secret, which every padding leaf is derived from.
-	secret [SecretSize]byte
+	secret [secretSize]byte
 }
 
 // placement is where one receipt's leaf is in a batch, and the salt it was made with.
 type placement struct {
+	name     [sha256.Size]byte
 	position uint32
-	salt     [SaltSize]byte
+	salt     [saltSize]byte
 }
 
 // NewBatch returns a batch that holds receipts and padding in a random order.
 // The batch has at least 1,024 leaves, and otherwise the smallest power of two that holds every receipt.
+// A receipt that is given more than once has one leaf.
 // It draws the batch secret, the order and each receipt's salt from random.
-// It returns ErrSigned when a receipt has no signed bytes or no signature, ErrTooMany for more receipts than
-// one batch holds, and ErrRandom when random fails or runs out.
+// It returns ErrSigned when a receipt has no signed bytes or no signature, ErrTooMany for more receipts than one
+// batch holds, and ErrRandom when random fails or runs out.
 // NOTE: random must be a cryptographic source, because the salts and the order hide the other receipts from the
 // holder of a proof.
 func NewBatch(random io.Reader, receipts []Signed) (*Batch, error) {
-	size, ok := leafCount(len(receipts))
-	if !ok {
-		return nil, fmt.Errorf("%w: %d receipts, above the maximum of %d", ErrTooMany, len(receipts), maxLeaves)
+	batch := &Batch{index: make(map[[sha256.Size]byte]int, len(receipts))}
+	distinct := make([]Signed, 0, len(receipts))
+	for _, signed := range receipts {
+		name, err := signed.Name()
+		if err != nil {
+			return nil, err
+		}
+		if _, ok := batch.index[name]; ok {
+			continue
+		}
+		batch.index[name] = len(distinct)
+		batch.placed = append(batch.placed, placement{name: name})
+		distinct = append(distinct, signed)
 	}
 
-	batch := &Batch{
-		leaves: make([][sha256.Size]byte, size),
-		placed: make([]placement, len(receipts)),
+	size, ok := leafCount(len(distinct))
+	if !ok {
+		return nil, fmt.Errorf("%w: %d receipts, above the maximum of %d", ErrTooMany, len(distinct), maxLeaves)
 	}
+	batch.leaves = make([][sha256.Size]byte, size)
 	var seed [seedSize]byte
 	if err := draw(random, batch.secret[:], seed[:]); err != nil {
 		return nil, err
@@ -73,7 +89,7 @@ func NewBatch(random io.Reader, receipts []Signed) (*Batch, error) {
 
 	// The first positions of a random order of all positions are a uniform choice of distinct positions.
 	order := rand.New(rand.NewChaCha8(seed)).Perm(size)
-	for i, signed := range receipts {
+	for i, signed := range distinct {
 		placed := &batch.placed[i]
 		placed.position = uint32(order[i])
 		if err := draw(random, placed.salt[:]); err != nil {
@@ -100,16 +116,6 @@ func (b *Batch) Metadatum() []byte {
 func (b *Batch) Record() []byte {
 	// The conversion cannot overflow because a batch holds at most maxLeaves leaves.
 	return recordBody(b.root, uint32(len(b.leaves)))
-}
-
-// Root returns the root of the tree over the batch's leaves.
-func (b *Batch) Root() [sha256.Size]byte {
-	return b.root
-}
-
-// Size returns the number of leaves in the batch, receipts and padding together.
-func (b *Batch) Size() int {
-	return len(b.leaves)
 }
 
 // draw fills each of targets from random, in order.

@@ -25,6 +25,7 @@ from freehold_preimage.encoding import (
 )
 from freehold_preimage.structures import (
     ANCHOR_LEAF,
+    ANCHOR_RECEIPT,
     CARDANO_MAX_ASSET_NAME_LENGTH,
     CARDANO_POLICY_ID_WIDTH,
     DID_APPROVAL_ATTESTATION,
@@ -44,6 +45,7 @@ from freehold_preimage.structures import (
 
 __all__ = [
     "ANCHOR_LEAF",
+    "ANCHOR_RECEIPT",
     "CARDANO_MAX_ASSET_NAME_LENGTH",
     "CARDANO_POLICY_ID_WIDTH",
     "DID_APPROVAL_ATTESTATION",

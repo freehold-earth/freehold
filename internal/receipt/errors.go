@@ -9,6 +9,9 @@ var (
 	// ErrKey is returned when a signing key is not a valid Ed25519 private key.
 	ErrKey = errors.New("not an Ed25519 private key")
 
+	// ErrReceipt is returned when a receipt is not one an operator can have signed.
+	ErrReceipt = errors.New("not a valid receipt")
+
 	// ErrStatement is returned when a statement holds a value that no valid receipt can carry.
 	ErrStatement = errors.New("statement cannot be signed")
 
