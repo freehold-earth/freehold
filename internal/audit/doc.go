@@ -6,6 +6,7 @@
 // No line holds any content of a request or of its response.
 //
 // A line is on disk before Record returns.
+// ReadServed reads the receipts of the served lines from a place in the record to its last whole line.
 //
 // NOTE: An interrupted write can leave a partial line in the file.
 // Open terminates a partial line and never removes or overwrites it.
