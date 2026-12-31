@@ -2,8 +2,10 @@ package audit
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -153,6 +155,27 @@ func TestOpen(t *testing.T) {
 		`{"time":"0001-01-01T00:00:00Z","outcome":"refused","method":"first"}`+"\n"+
 			`{"time":"0001-01-01T00:00:00Z","outcome":"refused","method":"second"}`+"\n",
 		string(written))
+}
+
+func TestOpen_ADirectoryThatCannotBeSynced(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("these permissions do not bind on Windows or for root")
+	}
+	dir := filepath.Join(t.TempDir(), "records")
+	require.NoError(t, os.Mkdir(dir, 0o700))
+	there := filepath.Join(dir, "there.jsonl")
+	log, err := Open(there)
+	require.NoError(t, err)
+	require.NoError(t, log.Close())
+	// The owner can use a file in the directory and cannot open the directory to sync it.
+	require.NoError(t, os.Chmod(dir, 0o300))
+	t.Cleanup(func() { require.NoError(t, os.Chmod(dir, 0o700)) })
+
+	for _, path := range []string{there, filepath.Join(dir, "new.jsonl")} {
+		_, err := Open(path)
+		require.ErrorIs(t, err, fs.ErrPermission)
+		require.ErrorContains(t, err, dir)
+	}
 }
 
 func TestOpen_AfterAWriteThatFailed(t *testing.T) {
