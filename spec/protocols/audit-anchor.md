@@ -16,7 +16,7 @@ An anchor shows an upper bound on a receipt's age. It does not show that the rec
 
 ## Terms
 
-- **Batch**: the receipts an operator signed between two closes. The operator closes a batch once a day.
+- **Batch**: the receipts an operator recorded between two closes. The operator closes a batch once a day.
 - **Leaf**: one 32-byte value in the batch's ordered list. A leaf stands for one receipt, or is padding.
 - **Root**: the one hash that commits to the ordered list of leaves. It is the root of a Merkle tree, a tree of hashes in which one receipt can be checked against the root with a short list of other hashes.
 - **Path**: that short list of hashes for one leaf.
@@ -92,13 +92,14 @@ NOTE: Without the ordered list, no path can be computed and the anchor proves no
 ## Schedule
 
 - The operator closes a batch once a day, at a time it chooses and keeps to.
-- Every receipt the operator signs enters exactly one batch: the next one to close after the operator signed it. The receipt's `served_at` plays no part in this.
+- The operator writes every receipt it signs to a durable record of its own, and gives the receipt out only once it is there. A receipt that an end-user holds is therefore in that record.
+- Every receipt in that record enters exactly one batch: the next one to close after the operator recorded it. Neither the moment of signing nor the receipt's `served_at` plays a part in this. Recording is the step the operator can show afterwards from its own record, and the moment of signing leaves no trace.
 - The operator submits the anchor within 24 hours of the close.
 - The operator anchors every day, with or without receipts.
 
 A fixed schedule reveals that the operator is running, and nothing about its traffic.
 
-The operator therefore submits a receipt's anchor within two days of signing the receipt: at most one day until the batch closes, and at most one more until submission. The proof exists once the anchor's block is settled, which a failed submission delays. Until then, the end-user's agent has only its own storage as evidence of the receipt's age, which ADR-010 also accepts.
+The operator therefore submits a receipt's anchor within two days of recording the receipt, and so within two days of giving it out: at most one day until the batch closes, and at most one more until submission. The proof exists once the anchor's block is settled, which a failed submission delays. Until then, the end-user's agent has only its own storage as evidence of the receipt's age, which ADR-010 also accepts.
 
 If a submission fails, the operator retries with the same list of leaves. A late anchor is still an anchor, and it shows the later block.
 
