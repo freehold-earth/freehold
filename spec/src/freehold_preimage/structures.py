@@ -161,6 +161,16 @@ ANCHOR_LEAF = Structure(
     ),
 )
 
+ANCHOR_RECEIPT = Structure(
+    name="anchor_receipt",
+    domain_separator="spal/anchor-receipt/v1",
+    specs=(
+        _var("domain_sep"),
+        _var("receipt"),
+        _var("signature"),
+    ),
+)
+
 STRUCTURES: dict[str, Structure] = {
     structure.name: structure
     for structure in (
@@ -172,6 +182,7 @@ STRUCTURES: dict[str, Structure] = {
         DID_APPROVAL_ATTESTATION,
         TERMS_RECEIPT,
         ANCHOR_LEAF,
+        ANCHOR_RECEIPT,
     )
 }
 

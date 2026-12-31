@@ -576,6 +576,31 @@ def build_vectors() -> dict:
         )
     )
 
+    anchor_receipt = STRUCTURES["anchor_receipt"]
+    vectors.append(
+        _vector(
+            "anchor-receipt-served",
+            anchor_receipt,
+            [
+                _var("domain_sep", anchor_receipt.domain_separator),
+                _var_hex(
+                    "receipt",
+                    served["encoding_hex"],
+                    note="the whole encoding of the vector receipt-served",
+                ),
+                _var_hex(
+                    "signature",
+                    "ee" * 64,
+                    note="a placeholder of an Ed25519 signature's length, not a valid signature",
+                ),
+            ],
+            note=(
+                "The bytes an operator hashes with SHA-256 to name one receipt among its batches. "
+                "They are the bytes of anchor-leaf-receipt-served without the salt."
+            ),
+        )
+    )
+
     adversarial = [
         _adversarial(
             "boundary-move-two-fields",
@@ -644,7 +669,7 @@ def build_vectors() -> dict:
     ]
 
     return {
-        "version": "1.8",
+        "version": "1.9",
         "spec": "protocols/preimage-encoding.md",
         "description": (
             "Canonical preimage encoding test vectors. Values are ENCODINGS "
@@ -666,6 +691,7 @@ def build_vectors() -> dict:
             "spal/did-approval/v1": "DID approval attestation (ephemeral DID holder to a request)",
             "spal/receipt/v1": "terms receipt (an operator's signed commitment for one request)",
             "spal/anchor-leaf/v1": "audit anchor leaf (one receipt's entry in a batch on Cardano)",
+            "spal/anchor-receipt/v1": "audit anchor receipt name (finds a receipt in a batch)",
             "spal/payment/v2": "payment commitment (nested in spal-pubin)",
         },
         "retired_domain_separators": {
