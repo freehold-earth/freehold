@@ -27,7 +27,7 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@huggingface/transformers": "^4.3.2",
+    "@huggingface/transformers": "^4.4.0",
     "better-sqlite3": "^13.2.0",
     "lib0": "^0.2.121",
     "sqlite-vec": "0.1.9",
