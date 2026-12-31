@@ -17,6 +17,16 @@ func randomStream(t *testing.T, seed byte) io.Reader {
 	return rand.NewChaCha8([32]byte{seed})
 }
 
+// nameOf returns the name of signed.
+func nameOf(t *testing.T, signed Signed) [sha256.Size]byte {
+	t.Helper()
+
+	name, err := signed.Name()
+	require.NoError(t, err)
+
+	return name
+}
+
 // signedReceipts returns count receipts that differ from one another.
 func signedReceipts(t *testing.T, count int) []Signed {
 	t.Helper()
@@ -107,6 +117,20 @@ func TestNewBatch(t *testing.T) {
 			require.Equal(t, chunkArray(batch.Record()), batch.Metadatum())
 		})
 	}
+}
+
+func TestNewBatch_ReceiptGivenTwice(t *testing.T) {
+	receipts := signedReceipts(t, 3)
+	twice := append(append([]Signed{}, receipts...), receipts[0], receipts[2])
+
+	batch, err := NewBatch(randomStream(t, 1), twice)
+	require.NoError(t, err)
+	once, err := NewBatch(randomStream(t, 1), receipts)
+	require.NoError(t, err)
+
+	// The receipt has one leaf, so the batch is the one its distinct receipts give.
+	require.Equal(t, once, batch)
+	require.Len(t, batch.placed, 3)
 }
 
 func TestNewBatch_Faults(t *testing.T) {

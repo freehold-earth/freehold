@@ -91,7 +91,7 @@ func TestBatchProof(t *testing.T) {
 			carried, err := carriedRecord(inclusion.Transaction)
 			require.NoError(t, err)
 			for i, signed := range receipts {
-				proof, err := batch.Proof(i, inclusion)
+				proof, err := batch.Proof(nameOf(t, signed), inclusion)
 				require.NoError(t, err)
 
 				claim, err := Check(proof, signed)
@@ -121,7 +121,7 @@ func TestBatchProof_Certificate(t *testing.T) {
 	require.NoError(t, err)
 	inclusion := anchored(t, batch)
 
-	proof, err := batch.Proof(2, inclusion)
+	proof, err := batch.Proof(nameOf(t, receipts[2]), inclusion)
 	require.NoError(t, err)
 
 	var members map[string]any
@@ -192,11 +192,13 @@ func TestBatchProof_Faults(t *testing.T) {
 
 	tests := map[string]struct {
 		edit    func(inclusion *Inclusion)
-		receipt int
+		receipt *Signed
 		wantErr error
 	}{
-		"a receipt before the first": {receipt: -1, wantErr: ErrNoReceipt},
-		"a receipt after the last":   {receipt: 2, wantErr: ErrNoReceipt},
+		"a receipt the batch does not hold": {
+			receipt: &Signed{Receipt: []byte{1}, Signature: []byte{2}},
+			wantErr: ErrNoReceipt,
+		},
 		"no network": {
 			edit:    func(inclusion *Inclusion) { inclusion.Network = "" },
 			wantErr: ErrInclusion,
@@ -230,7 +232,12 @@ func TestBatchProof_Faults(t *testing.T) {
 				tc.edit(&inclusion)
 			}
 
-			proof, err := batch.Proof(tc.receipt, inclusion)
+			name := nameOf(t, signedReceipts(t, 1)[0])
+			if tc.receipt != nil {
+				name = nameOf(t, *tc.receipt)
+			}
+
+			proof, err := batch.Proof(name, inclusion)
 			require.ErrorIs(t, err, tc.wantErr)
 			require.Nil(t, proof)
 		})
@@ -243,7 +250,7 @@ func TestCheck_Faults(t *testing.T) {
 	require.NoError(t, err)
 	inclusion := anchored(t, batch)
 	signed := receipts[1]
-	good, err := batch.Proof(1, inclusion)
+	good, err := batch.Proof(nameOf(t, signed), inclusion)
 	require.NoError(t, err)
 	_, err = Check(good, signed)
 	require.NoError(t, err)
@@ -252,7 +259,7 @@ func TestCheck_Faults(t *testing.T) {
 	otherBatch, err := NewBatch(randomStream(t, 4), receipts)
 	require.NoError(t, err)
 	otherInclusion := anchored(t, otherBatch)
-	otherProof, err := otherBatch.Proof(1, otherInclusion)
+	otherProof, err := otherBatch.Proof(nameOf(t, signed), otherInclusion)
 	require.NoError(t, err)
 	var otherMembers map[string]any
 	require.NoError(t, json.Unmarshal(otherProof, &otherMembers))
@@ -389,7 +396,7 @@ func TestCheck_Tolerated(t *testing.T) {
 	receipts := signedReceipts(t, 3)
 	batch, err := NewBatch(randomStream(t, 3), receipts)
 	require.NoError(t, err)
-	good, err := batch.Proof(0, anchored(t, batch))
+	good, err := batch.Proof(nameOf(t, receipts[0]), anchored(t, batch))
 	require.NoError(t, err)
 	want, err := Check(good, receipts[0])
 	require.NoError(t, err)

@@ -224,13 +224,13 @@ func Check(proof []byte, signed Signed) (Claim, error) {
 	}, nil
 }
 
-// Proof returns the proof for a receipt of the batch, as JSON.
-// The receipt is named by its place in the list that NewBatch was given.
-// It returns ErrNoReceipt when the batch has no receipt at that place, and ErrInclusion when inclusion's
+// Proof returns the proof for the receipt in the batch whose name is name, as JSON.
+// It returns ErrNoReceipt when the batch holds no receipt with that name, and ErrInclusion when inclusion's
 // transaction does not carry the batch's record, or its network or block time cannot be stated.
 // NOTE: The batch cannot check the block, so inclusion must come from the chain.
-func (b *Batch) Proof(receipt int, inclusion Inclusion) ([]byte, error) {
-	if receipt < 0 || receipt >= len(b.placed) {
+func (b *Batch) Proof(name [sha256.Size]byte, inclusion Inclusion) ([]byte, error) {
+	receipt, ok := b.index[name]
+	if !ok {
 		return nil, ErrNoReceipt
 	}
 	blockTime := inclusion.BlockTime.Unix()
