@@ -438,6 +438,67 @@ func TestProxy_OtherMethods(t *testing.T) {
 	}
 }
 
+func TestProxy_ReceiptUnrecorded(t *testing.T) {
+	const answer = `{"jsonrpc":"2.0","id":7,"result":{"content":[]}}`
+
+	cases := []struct {
+		name   string
+		answer func(w http.ResponseWriter)
+		check  func(t *testing.T, resp *httptest.ResponseRecorder)
+	}{
+		{
+			name: "one response",
+			answer: func(w http.ResponseWriter) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, answer)
+			},
+			check: func(t *testing.T, resp *httptest.ResponseRecorder) {
+				t.Helper()
+
+				require.Equal(t, http.StatusInternalServerError, resp.Code)
+				require.JSONEq(
+					t,
+					`{"jsonrpc":"2.0","id":7,"error":{"code":-32603,"message":"internal error"}}`,
+					resp.Body.String(),
+				)
+			},
+		},
+		{
+			name: "a stream",
+			answer: func(w http.ResponseWriter) {
+				w.Header().Set("Content-Type", "text/event-stream")
+				_, _ = io.WriteString(w, "event: message\ndata: "+answer+"\n\n")
+			},
+			check: func(t *testing.T, resp *httptest.ResponseRecorder) {
+				t.Helper()
+
+				require.NotContains(t, resp.Body.String(), `"result"`)
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var p *Proxy
+			// The record stops after the accepted line, so the served line cannot be written.
+			p, auditPath := testProxy(t, func(w http.ResponseWriter, _ *http.Request) {
+				if err := p.audit.(*audit.Log).Close(); err != nil {
+					t.Error(err)
+				}
+				tc.answer(w)
+			}, nil)
+
+			resp := testPost(t, p, testRequest(t, "tools/call", testLabel(t, testTerms, "notes/2026", true)))
+
+			tc.check(t, resp)
+			require.NotContains(t, resp.Body.String(), "earth.freehold/receipt")
+			lines := strings.Split(strings.TrimSpace(testRead(t, auditPath)), "\n")
+			require.Len(t, lines, 1)
+			require.Contains(t, lines[0], `"outcome":"accepted"`)
+		})
+	}
+}
+
 func TestProxy_Refuses(t *testing.T) {
 	hash := testTermsHash(t, testTerms)
 	unknownCondition := `{"version":"1.1","rules":[{"context_scope":"notes","conditions":{"mood":{}}}]}`

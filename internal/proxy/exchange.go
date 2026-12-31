@@ -46,8 +46,13 @@ type exchange struct {
 // maxNumberBytes is the maximum length of a numeric ID that is compared by value.
 const maxNumberBytes = 64
 
-// errAnsweredTwice is the error for a second response to one request.
-var errAnsweredTwice = errors.New("the server answered one request twice")
+var (
+	// errAnsweredTwice is the error for a second response to one request.
+	errAnsweredTwice = errors.New("the server answered one request twice")
+
+	// errUnrecorded is the error for a receipt that could not be written to the audit record.
+	errUnrecorded = errors.New("the receipt could not be recorded")
+)
 
 // advertise sets advertised in a discovery result, under the terms extension.
 func advertise(result map[string]jsontext.Value, advertised advertisement) error {
@@ -81,6 +86,28 @@ func (e *exchange) committed() commitment {
 	}
 }
 
+// end ends the exchange and reports whether this call ended it.
+// It is idempotent: only the first call has an effect.
+// For an accepted request it records outcome, with signed when the request was served.
+// It returns an error when this call ended the exchange and could not record that.
+func (e *exchange) end(outcome audit.Outcome, signed *receipt.Receipt) (bool, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	if e.finished {
+		return false, nil
+	}
+	e.finished = true
+
+	if e.conditions == nil {
+		return true, nil
+	}
+	entry := e.entry(outcome)
+	entry.Receipt = signed
+
+	return true, e.proxy.audit.Record(entry)
+}
+
 // entry returns the audit entry for an accepted request with the given outcome.
 func (e *exchange) entry(outcome audit.Outcome) audit.Entry {
 	return audit.Entry{
@@ -95,35 +122,24 @@ func (e *exchange) entry(outcome audit.Outcome) audit.Entry {
 	}
 }
 
-// finish ends the exchange and reports whether this call ended it.
-// It is idempotent: only the first call has an effect.
-// For an accepted request it records outcome, with signed when the request was served.
-func (e *exchange) finish(outcome audit.Outcome, signed *receipt.Receipt) bool {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-
-	if e.finished {
-		return false
-	}
-	e.finished = true
-
-	if e.conditions != nil {
-		entry := e.entry(outcome)
-		entry.Receipt = signed
-		if err := e.proxy.audit.Record(entry); err != nil {
-			// The accepted entry is already recorded, so only the outcome is lost.
-			e.proxy.logger.Error("recording how a request ended", "outcome", outcome, "error", err)
-		}
+// fail ends the exchange with an accepted request recorded as failed, and reports whether this call ended it.
+// It has no effect on an exchange that has ended.
+func (e *exchange) fail() bool {
+	ended, err := e.end(audit.OutcomeFailed, nil)
+	if err != nil {
+		// The accepted entry is already recorded, so only the outcome is lost.
+		e.proxy.logger.Error("recording that a request failed", "error", err)
 	}
 
-	return true
+	return ended
 }
 
 // rewrite returns message with the operator's advertisement added to a discovery result,
 // and a signed receipt added to the result of an accepted request.
 // A message that is not a response is returned unchanged.
 // A response ends the exchange and records an accepted request as served, or as failed when it is an error.
-// It returns an error for a response to a different request and for a second response to this request.
+// It returns an error for a response to a different request, for a second response to this request,
+// and for a receipt that cannot be recorded.
 func (e *exchange) rewrite(message []byte) ([]byte, error) {
 	var members map[string]jsontext.Value
 	// The decoder's error can quote the message, so it is not returned.
@@ -139,7 +155,7 @@ func (e *exchange) rewrite(message []byte) ([]byte, error) {
 		return nil, errors.New("the server answered a request other than the one it was sent")
 	}
 	if !ok {
-		if !e.finish(audit.OutcomeFailed, nil) {
+		if !e.fail() {
 			return nil, errAnsweredTwice
 		}
 
@@ -175,9 +191,8 @@ func (e *exchange) rewrite(message []byte) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("encoding the server's response: %w", err)
 	}
-	// The receipt is returned only when this call records the request as served.
-	if !e.finish(audit.OutcomeServed, signed) {
-		return nil, errAnsweredTwice
+	if err := e.serve(signed); err != nil {
+		return nil, err
 	}
 
 	return rewritten, nil
@@ -215,6 +230,21 @@ func sameID(a jsontext.Value, b jsontext.Value) bool {
 	default:
 		return false
 	}
+}
+
+// serve ends the exchange with an accepted request recorded as served, with signed as its receipt.
+// It returns errAnsweredTwice for an exchange that has ended, and errUnrecorded when the record cannot be written.
+// NOTE: The caller must not release signed when serve returns an error.
+func (e *exchange) serve(signed *receipt.Receipt) error {
+	ended, err := e.end(audit.OutcomeServed, signed)
+	switch {
+	case err != nil:
+		return fmt.Errorf("%w: %w", errUnrecorded, err)
+	case !ended:
+		return errAnsweredTwice
+	}
+
+	return nil
 }
 
 // setMember sets object[name][key] to value.

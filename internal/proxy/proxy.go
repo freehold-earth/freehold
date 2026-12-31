@@ -345,7 +345,7 @@ func (p *Proxy) answer(resp *http.Response) error {
 			message, err = ex.rewrite(message)
 		}
 		// A message that is not a response leaves an accepted request unanswered, which is recorded as failed.
-		ex.finish(audit.OutcomeFailed, nil)
+		ex.fail()
 		if err != nil {
 			return err
 		}
@@ -354,7 +354,7 @@ func (p *Proxy) answer(resp *http.Response) error {
 		resp.Header.Set("Content-Length", fmt.Sprint(len(message)))
 	default:
 		// The response is not an MCP response, so no result can carry a receipt.
-		ex.finish(audit.OutcomeFailed, nil)
+		ex.fail()
 	}
 
 	return nil
@@ -457,14 +457,19 @@ func (p *Proxy) turnAway(w http.ResponseWriter, ex *exchange, listed bool) {
 	})
 }
 
-// unanswered answers a request when the upstream server gave no usable response.
+// unanswered answers a request when the upstream server gave no usable response, or its receipt was not recorded.
 func (p *Proxy) unanswered(w http.ResponseWriter, r *http.Request, err error) {
 	p.logger.ErrorContext(r.Context(), "passing a request on", "error", err)
 
 	var id []byte
 	if ex, ok := r.Context().Value(exchangeKey{}).(*exchange); ok {
-		ex.finish(audit.OutcomeFailed, nil)
+		ex.fail()
 		id = ex.id
+	}
+	// The server did answer, and the fault is the operator's own.
+	if errors.Is(err, errUnrecorded) {
+		p.writeError(w, http.StatusInternalServerError, id, rpcError{Code: codeInternal, Message: "internal error"})
+		return
 	}
 	p.writeError(
 		w,
@@ -477,6 +482,6 @@ func (p *Proxy) unanswered(w http.ResponseWriter, r *http.Request, err error) {
 // unencoded answers a request that could not be encoded for forwarding, and ends its exchange.
 func (p *Proxy) unencoded(w http.ResponseWriter, ex *exchange, err error) {
 	p.logger.Error("encoding a request to pass on", "error", err)
-	ex.finish(audit.OutcomeFailed, nil)
+	ex.fail()
 	p.writeError(w, http.StatusInternalServerError, ex.id, rpcError{Code: codeInternal, Message: "internal error"})
 }
