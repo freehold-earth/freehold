@@ -82,7 +82,8 @@ resale = "forbidden"
 | `listen` | The address the proxy listens on. |
 | `upstream` | The URL of your MCP server. `http` or `https`, with no user name or password in it. |
 | `key_file` | Your signing key. |
-| `audit_file` | Your audit record. It is made if it is not there, and only ever added to. |
+| `audit_file` | Your audit record. It is made if it is not there, and only ever added to. The proxy must be able to read the directory that holds it, because it writes that directory to disk at each start so that a new record survives a power cut. It does not start if it cannot. |
+| `batch_dir` | Optional for the proxy, which does not use it. The directory `freehold audit batch` saves your batches in ([step 6](#6-save-a-batch-each-day)). |
 | `terms` | `"required"`: no tool call, resource read or prompt is served without terms. `"optional"`: such a request is served as plain MCP, with no receipt. That includes a request from an older client that sent terms the proxy could not see. |
 | `max_body_bytes` | Optional. The largest request, and the largest single response message, the proxy reads. 4 MiB if not set. |
 
@@ -182,6 +183,42 @@ One kind of request leaves no line: a request without terms from a client that d
 
 A request that was already accepted when the write failed gets an error in place of its answer, and no receipt. The proxy gives out no receipt that is not in the record. How that request ended may be missing from the record, or cut short. The proxy's log says so when it happens.
 
+## 6. Save a batch each day
+
+A receipt says when you signed it, but only in your own words. Freehold's answer is to timestamp your receipts on Cardano: once a day, one hash that stands for that day's receipts is written to the chain. An end-user can then show that a receipt existed by that block, and so that it was not written later. The specification is [`audit-anchor.md`](../../spec/protocols/audit-anchor.md).
+
+The first half of that is yours to run today. `freehold audit batch` reads the receipts the proxy has recorded since the last run and saves them as one **batch**. Writing the batch's hash to Cardano, and handing an end-user the proof for a receipt, are not built yet.
+
+Name a directory for the batches in the configuration. Put the line with the other top-level settings, above `[tolerance]`. Below that heading it would be read as a tolerance limit and refused.
+
+```toml
+batch_dir = "batches"
+```
+
+Then run the command once a day, at a time you keep to, from whatever schedules jobs on your machine:
+
+```bash
+freehold audit batch --config proxy.toml
+```
+
+```
+saved batch 000001 with 214 receipts
+```
+
+`--audit-file` and `--batch-dir` stand in place of the file's values. The command reads only `audit_file` and `batch_dir`, so it also runs from a file that holds nothing else. The directory that holds `batch_dir` must already be there. Keep it private to your account as well: an account that can write to it could swap `batch_dir` for an empty one. The command must be able to read that directory, because it writes it to disk on every run so that a new `batch_dir` survives a power cut. On Linux and macOS the command refuses a `batch_dir` that belongs to another account, or that its group or everyone can write to, because another account could then add or remove batches. Run the command as the account that owns the directory, and `chmod 700` it.
+
+What to know about it:
+
+- **It is safe to run while the proxy runs.** It only reads the audit record. A receipt the proxy is still writing is picked up by the next run.
+- **Every run saves a batch**, also when there was nothing new to read. A day with no receipts then looks the same from outside as a day with up to 1,024. A batch of more than 1,024 receipts shows its size, rounded up to a power of two.
+- **Each batch is a numbered directory**, and each run picks up where the newest one stopped. Keep every batch, and do not rename or edit one: a batch that is gone or changed can no longer back the proofs of its receipts.
+- **Keep your own files out of `batch_dir`.** The command removes any directory there whose name starts with `.batch-`, because that is what a run that was cut short leaves behind, and it stops on a file named like a batch.
+- **A batch holds secrets.** Its `batch.json` is what keeps one end-user's proof from showing anything about another end-user's receipt. The directory is readable by you alone. Back it up as carefully as your signing key, and do not publish it.
+- **Two runs at once cannot collide.** The second stops and says the batches are in use.
+- **What it skips or rejects, it reports** on standard error. It still saves the batch, and then ends with an error, so that whatever schedules the command flags the run. The next run starts after that batch and is not affected. It skips a line of the audit record that is not an audit line, such as one a full disk cut short. It rejects a receipt that is malformed or that its signature does not cover. A rejected receipt is in no batch, and the command says which one it was, counted among the receipts that run read, and why.
+
+**If the audit record is not the one the last run read, the command stops and saves nothing.** It remembers the last line it read. If that line is no longer where it was, because the file was replaced, shortened or restored from an older copy, it reports that the audit record is not the one that was read before. Nothing overrides this. The check looks at that one line only. It does not notice a change to the lines before it, so check a record you have restored yourself before you run the command on it. Put back the record the earlier batches were made from. If you cannot, keep the old directory and name a new, empty `batch_dir`: the command then reads the record you have from its start. A receipt that is in an old batch and still in the record lands in a new batch as well. That is a repair and not a routine, because a receipt is meant to be in exactly one batch.
+
 ## What an agent sees
 
 To an agent, the proxy is your server.
@@ -231,6 +268,8 @@ The hop from that endpoint to the proxy is plain HTTP, so keep the two on one ma
 - A request body may be up to `max_body_bytes` and take up to thirty seconds to arrive.
 - The proxy holds the terms it has been sent in memory, up to 1024 of them, and forgets them when it stops. An agent whose terms are no longer held is told `terms_unknown` and sends them again.
 - One proxy answers for one operator, with one key and one tolerance.
+- `freehold audit batch` reads the whole of what is new in the audit record into memory, which is a few hundred bytes for each receipt.
+- On Windows, a file's permissions do not keep other accounts out the way they do on Linux and macOS. Keep the key, the audit record and `batch_dir` in a folder only your account can open.
 
 ## Try it
 

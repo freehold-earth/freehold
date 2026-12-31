@@ -2,7 +2,7 @@
 
 Version: 0.1 (design)
 
-> **Status:** design, partly implemented. The Go package `internal/anchor` builds a batch, the on-chain record and a proof, and checks a proof against a receipt (steps 1 to 5 of [Verification](#verification), and the transaction ID of step 6). Nothing submits an anchor, serves a proof or reads the chain yet.
+> **Status:** design, partly implemented. The Go package `internal/anchor` builds a batch, the on-chain record and a proof, and checks a proof against a receipt (steps 1 to 5 of [Verification](#verification), and the transaction ID of step 6). The command `freehold audit batch` closes a batch from the operator's audit record and saves it. Nothing submits an anchor, serves a proof or reads the chain yet.
 
 ## Purpose
 

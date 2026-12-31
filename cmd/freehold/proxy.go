@@ -135,7 +135,7 @@ func proxySettingsFrom(cmd *cobra.Command) (proxySettings, error) {
 		}
 	}
 
-	return file.settings()
+	return file.proxySettings()
 }
 
 // runProxy runs the proxy that settings describes until ctx is done, then lets in-flight requests finish.

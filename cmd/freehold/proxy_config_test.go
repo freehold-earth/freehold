@@ -20,42 +20,42 @@ aggregation = "forbidden"
 resale = "forbidden"
 `
 
-func TestProxyFile_Settings(t *testing.T) {
+func TestConfigFile_ProxySettings(t *testing.T) {
 	tests := map[string]struct {
-		change  func(*proxyFile)
+		change  func(*configFile)
 		wantErr string
 	}{
 		"a max_body_bytes below zero": {
-			change:  func(f *proxyFile) { f.MaxBodyBytes = -1 },
+			change:  func(f *configFile) { f.MaxBodyBytes = -1 },
 			wantErr: "the configuration is not usable: max_body_bytes is below zero",
 		},
 		"a retention below zero": {
-			change:  func(f *proxyFile) { f.Tolerance.RetentionMinSeconds = -1 },
+			change:  func(f *configFile) { f.Tolerance.RetentionMinSeconds = -1 },
 			wantErr: "the configuration is not usable: tolerance: retention_min_seconds is below zero",
 		},
 		"a tolerance with a value S-PAL does not have": {
-			change:  func(f *proxyFile) { f.Tolerance.Custody = "nowhere" },
+			change:  func(f *configFile) { f.Tolerance.Custody = "nowhere" },
 			wantErr: "the configuration is not usable: tolerance: not a value S-PAL allows: custody is 'nowhere'",
 		},
 		"an upstream that is not a URL": {
-			change:  func(f *proxyFile) { f.Upstream = "://nowhere" },
+			change:  func(f *configFile) { f.Upstream = "://nowhere" },
 			wantErr: "the configuration is not usable: upstream is not an http or https URL",
 		},
 		"an upstream that is not http": {
-			change:  func(f *proxyFile) { f.Upstream = "ftp://127.0.0.1:9000" },
+			change:  func(f *configFile) { f.Upstream = "ftp://127.0.0.1:9000" },
 			wantErr: "the configuration is not usable: upstream is not an http or https URL",
 		},
 		"an upstream with a password": {
-			change: func(f *proxyFile) { f.Upstream = "https://operator:secret@mcp.example" },
+			change: func(f *configFile) { f.Upstream = "https://operator:secret@mcp.example" },
 			wantErr: "the configuration is not usable: " +
 				"upstream names a user or a password, and the proxy passes on neither",
 		},
 		"an upstream with no host": {
-			change:  func(f *proxyFile) { f.Upstream = "http://" },
+			change:  func(f *configFile) { f.Upstream = "http://" },
 			wantErr: "the configuration is not usable: upstream is not an http or https URL",
 		},
 		"every unusable part is reported": {
-			change: func(f *proxyFile) {
+			change: func(f *configFile) {
 				f.Listen = ""
 				f.KeyFile = ""
 				f.Terms = "sometimes"
@@ -65,30 +65,30 @@ func TestProxyFile_Settings(t *testing.T) {
 				"terms is 'sometimes', and must be required or optional",
 		},
 		"no audit_file": {
-			change:  func(f *proxyFile) { f.AuditFile = "" },
+			change:  func(f *configFile) { f.AuditFile = "" },
 			wantErr: "the configuration is not usable: audit_file is not set",
 		},
 		"no key_file": {
-			change:  func(f *proxyFile) { f.KeyFile = "" },
+			change:  func(f *configFile) { f.KeyFile = "" },
 			wantErr: "the configuration is not usable: key_file is not set",
 		},
 		"no listen": {
-			change:  func(f *proxyFile) { f.Listen = "" },
+			change:  func(f *configFile) { f.Listen = "" },
 			wantErr: "the configuration is not usable: listen is not set",
 		},
 		"terms that are neither required nor optional": {
-			change:  func(f *proxyFile) { f.Terms = "sometimes" },
+			change:  func(f *configFile) { f.Terms = "sometimes" },
 			wantErr: "the configuration is not usable: terms is 'sometimes', and must be required or optional",
 		},
 		"terms that are not set": {
-			change:  func(f *proxyFile) { f.Terms = "" },
+			change:  func(f *configFile) { f.Terms = "" },
 			wantErr: "the configuration is not usable: terms is not set, and must be required or optional",
 		},
 	}
 
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			file := proxyFile{
+			file := configFile{
 				AuditFile: "/var/lib/freehold/audit.jsonl",
 				KeyFile:   "/etc/freehold/operator.pem",
 				Listen:    "127.0.0.1:8080",
@@ -103,7 +103,7 @@ func TestProxyFile_Settings(t *testing.T) {
 			}
 			tc.change(&file)
 
-			_, err := file.settings()
+			_, err := file.proxySettings()
 			require.EqualError(t, err, tc.wantErr)
 		})
 	}
@@ -114,8 +114,9 @@ func TestReadProxyFile(t *testing.T) {
 
 	file, err := readProxyFile(path)
 	require.NoError(t, err)
-	require.Equal(t, proxyFile{
+	require.Equal(t, configFile{
 		AuditFile: filepath.Join("testdata", "audit.jsonl"),
+		BatchDir:  filepath.Join("testdata", "batches"),
 		KeyFile:   filepath.Join("testdata", "operator.pem"),
 		Listen:    "127.0.0.1:8080",
 		Terms:     "required",
@@ -128,7 +129,7 @@ func TestReadProxyFile(t *testing.T) {
 		Upstream: "http://127.0.0.1:9000",
 	}, file)
 
-	settings, err := file.settings()
+	settings, err := file.proxySettings()
 	require.NoError(t, err)
 	require.Equal(t, proxySettings{
 		auditFile:     filepath.Join("testdata", "audit.jsonl"),
@@ -149,13 +150,14 @@ func TestReadProxyFile_Paths(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "proxy.toml")
 	absolute := filepath.Join(dir, "elsewhere", "operator.pem")
-	content := "key_file = '" + absolute + "'\naudit_file = 'records/audit.jsonl'\n" + testTolerance
+	content := "key_file = '" + absolute + "'\naudit_file = 'records/audit.jsonl'\nbatch_dir = 'kept'\n" + testTolerance
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 
 	file, err := readProxyFile(path)
 	require.NoError(t, err)
 	require.Equal(t, absolute, file.KeyFile)
 	require.Equal(t, filepath.Join(dir, "records", "audit.jsonl"), file.AuditFile)
+	require.Equal(t, filepath.Join(dir, "kept"), file.BatchDir)
 }
 
 func TestReadProxyFile_Refuses(t *testing.T) {

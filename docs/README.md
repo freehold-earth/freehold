@@ -16,7 +16,7 @@ Design documents for Freehold - a five-layer architecture for data sovereignty.
 
 | Document | Description |
 |----------|-------------|
-| [Running the proxy](operators/proxy.md) | `freehold proxy`: an operator's key, configuration, audit record, and what the server behind must do |
+| [Running the proxy](operators/proxy.md) | `freehold proxy`: an operator's key, configuration, audit record, and what the server behind must do. `freehold audit batch`: the daily batch of receipts |
 
 ## Architecture
 

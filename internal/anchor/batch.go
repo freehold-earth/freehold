@@ -107,6 +107,11 @@ func NewBatch(random io.Reader, receipts []Signed) (*Batch, error) {
 	return batch, nil
 }
 
+// Len returns the number of receipts the batch holds.
+func (b *Batch) Len() int {
+	return len(b.placed)
+}
+
 // Metadatum returns the CBOR value that the anchor's transaction carries under MetadataLabel.
 func (b *Batch) Metadatum() []byte {
 	return chunkArray(b.Record())

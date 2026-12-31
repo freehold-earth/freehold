@@ -125,6 +125,7 @@ func TestNewBatch_ReceiptGivenTwice(t *testing.T) {
 
 	batch, err := NewBatch(randomStream(t, 1), twice)
 	require.NoError(t, err)
+	require.Equal(t, len(receipts), batch.Len())
 	once, err := NewBatch(randomStream(t, 1), receipts)
 	require.NoError(t, err)
 
