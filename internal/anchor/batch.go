@@ -35,13 +35,13 @@ type Batch struct {
 	root [sha256.Size]byte
 
 	// secret is the batch secret, which every padding leaf is derived from.
-	secret [SecretSize]byte
+	secret [secretSize]byte
 }
 
 // placement is where one receipt's leaf is in a batch, and the salt it was made with.
 type placement struct {
 	position uint32
-	salt     [SaltSize]byte
+	salt     [saltSize]byte
 }
 
 // NewBatch returns a batch that holds receipts and padding in a random order.
@@ -100,16 +100,6 @@ func (b *Batch) Metadatum() []byte {
 func (b *Batch) Record() []byte {
 	// The conversion cannot overflow because a batch holds at most maxLeaves leaves.
 	return recordBody(b.root, uint32(len(b.leaves)))
-}
-
-// Root returns the root of the tree over the batch's leaves.
-func (b *Batch) Root() [sha256.Size]byte {
-	return b.root
-}
-
-// Size returns the number of leaves in the batch, receipts and padding together.
-func (b *Batch) Size() int {
-	return len(b.leaves)
 }
 
 // draw fills each of targets from random, in order.

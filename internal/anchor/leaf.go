@@ -10,14 +10,14 @@ import (
 )
 
 const (
-	// SaltSize is the length in bytes of the salt of a receipt's leaf.
-	SaltSize = 32
-
-	// SecretSize is the length in bytes of a batch secret.
-	SecretSize = 32
-
 	// leafDomainSeparator is the first field of the bytes a receipt's leaf is the hash of.
 	leafDomainSeparator = "spal/anchor-leaf/v1"
+
+	// saltSize is the length in bytes of the salt of a receipt's leaf.
+	saltSize = 32
+
+	// secretSize is the length in bytes of a batch secret.
+	secretSize = 32
 )
 
 // Signed is a terms receipt as an anchor covers it.
@@ -30,7 +30,7 @@ type Signed struct {
 }
 
 // paddingLeaf returns the leaf at position of a batch that holds no receipt there.
-func paddingLeaf(secret [SecretSize]byte, position uint32) [sha256.Size]byte {
+func paddingLeaf(secret [secretSize]byte, position uint32) [sha256.Size]byte {
 	mac := hmac.New(sha256.New, secret[:])
 	mac.Write(binary.BigEndian.AppendUint32(nil, position))
 
@@ -39,7 +39,7 @@ func paddingLeaf(secret [SecretSize]byte, position uint32) [sha256.Size]byte {
 
 // receiptLeaf returns the leaf that stands for signed under salt.
 // It returns ErrSigned when signed has no receipt bytes or no signature.
-func receiptLeaf(salt [SaltSize]byte, signed Signed) ([sha256.Size]byte, error) {
+func receiptLeaf(salt [saltSize]byte, signed Signed) ([sha256.Size]byte, error) {
 	if len(signed.Receipt) == 0 || len(signed.Signature) == 0 {
 		return [sha256.Size]byte{}, ErrSigned
 	}
@@ -47,7 +47,7 @@ func receiptLeaf(salt [SaltSize]byte, signed Signed) ([sha256.Size]byte, error) 
 	// The field order is fixed by spec/protocols/preimage-encoding.md.
 	encoded, err := preimage.Encode(
 		preimage.Text(leafDomainSeparator),
-		preimage.Fixed(salt[:], SaltSize),
+		preimage.Fixed(salt[:], saltSize),
 		preimage.Variable(signed.Receipt),
 		preimage.Variable(signed.Signature),
 	)

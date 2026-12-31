@@ -14,7 +14,7 @@ import (
 )
 
 func TestPaddingLeaf(t *testing.T) {
-	secret := [SecretSize]byte{1, 2, 3}
+	secret := [secretSize]byte{1, 2, 3}
 
 	// Position 258 is 0x00000102 as a 4-byte big-endian integer.
 	mac := hmac.New(sha256.New, secret[:])
@@ -23,17 +23,17 @@ func TestPaddingLeaf(t *testing.T) {
 	require.Equal(t, mac.Sum(nil), got[:])
 
 	require.NotEqual(t, paddingLeaf(secret, 0), paddingLeaf(secret, 1))
-	require.NotEqual(t, paddingLeaf(secret, 0), paddingLeaf([SecretSize]byte{}, 0))
+	require.NotEqual(t, paddingLeaf(secret, 0), paddingLeaf([secretSize]byte{}, 0))
 }
 
 func TestReceiptLeaf_Faults(t *testing.T) {
-	_, err := receiptLeaf([SaltSize]byte{}, Signed{})
+	_, err := receiptLeaf([saltSize]byte{}, Signed{})
 	require.ErrorIs(t, err, ErrSigned)
 
-	_, err = receiptLeaf([SaltSize]byte{}, Signed{Receipt: []byte{1}})
+	_, err = receiptLeaf([saltSize]byte{}, Signed{Receipt: []byte{1}})
 	require.ErrorIs(t, err, ErrSigned)
 
-	_, err = receiptLeaf([SaltSize]byte{}, Signed{Signature: []byte{1}})
+	_, err = receiptLeaf([saltSize]byte{}, Signed{Signature: []byte{1}})
 	require.ErrorIs(t, err, ErrSigned)
 }
 
@@ -62,14 +62,14 @@ func TestReceiptLeaf_SpecVector(t *testing.T) {
 			raw[field.Name] = unhex(t, field.ValueHex)
 		}
 		signed := Signed{Receipt: raw["receipt"], Signature: raw["signature"]}
-		salt := [SaltSize]byte(raw["salt"])
+		salt := [saltSize]byte(raw["salt"])
 
 		got, err := receiptLeaf(salt, signed)
 		require.NoError(t, err)
 		require.Equal(t, sha256.Sum256(unhex(t, tc.EncodingHex)), got)
 
 		// A leaf depends on every field.
-		other, err := receiptLeaf([SaltSize]byte{}, signed)
+		other, err := receiptLeaf([saltSize]byte{}, signed)
 		require.NoError(t, err)
 		require.NotEqual(t, got, other)
 

@@ -151,7 +151,7 @@ func TestBatchProof_Certificate(t *testing.T) {
 	require.InDelta(t, inclusion.Slot, anchor["slot"], 0)
 
 	merkle := member(t, certificate, "merkle")
-	root := batch.Root()
+	root := batch.root
 	require.Equal(t, "rfc9162-sha256", merkle["tree_alg"])
 	require.Equal(t, hex.EncodeToString(root[:]), merkle["root"])
 	require.InDelta(t, 1024, merkle["tree_size"], 0)
