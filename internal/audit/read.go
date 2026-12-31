@@ -57,6 +57,7 @@ func (p Position) Valid() bool {
 
 // ReadServed reads the record in the file at path from the place from to its last whole line.
 // A last line that has no line ending is not read, because it may still be being written.
+// What it read is on disk when it returns, so a place it returns stays in the record through a loss of power.
 // It returns ErrChanged when the record does not hold the line that from names, ending at from.
 func ReadServed(path string, from Position) (served Served, err error) {
 	file, err := os.Open(path)
@@ -82,7 +83,7 @@ func ReadServed(path string, from Position) (served Served, err error) {
 		line, err := lines.ReadBytes(lineEnd)
 		if errors.Is(err, io.EOF) {
 			// What is left has no line ending.
-			return served, nil
+			break
 		}
 		if err != nil {
 			return Served{}, fmt.Errorf("reading the audit record: %w", err)
@@ -104,6 +105,13 @@ func ReadServed(path string, from Position) (served Served, err error) {
 			served.Receipts = append(served.Receipts, *entry.Receipt)
 		}
 	}
+
+	// A writer's line can be read before the writer has put it on disk.
+	if err := syncRecord(path, file); err != nil {
+		return Served{}, fmt.Errorf("putting the audit record on disk: %w", err)
+	}
+
+	return served, nil
 }
 
 // checkPosition returns ErrChanged when the record in file does not hold the line that position names, ending at position.

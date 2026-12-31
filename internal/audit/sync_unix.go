@@ -16,3 +16,8 @@ func syncDir(dir string) error {
 
 	return errors.Join(opened.Sync(), opened.Close())
 }
+
+// syncRecord returns once the record is on disk, where file is the record open for reading.
+func syncRecord(_ string, file *os.File) error {
+	return file.Sync()
+}
