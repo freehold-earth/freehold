@@ -8,8 +8,6 @@ import (
 	"fmt"
 	"io"
 	"strings"
-
-	"github.com/freehold-earth/freehold/internal/audit"
 )
 
 const (
@@ -61,7 +59,7 @@ func newEventRewriter(body io.ReadCloser, ex *exchange, maxEvent int64) *eventRe
 // Close closes the upstream event stream.
 // It records an accepted request that has had no response as failed.
 func (r *eventRewriter) Close() error {
-	r.ex.finish(audit.OutcomeFailed, nil)
+	r.ex.fail()
 
 	return r.body.Close()
 }
