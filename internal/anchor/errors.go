@@ -6,6 +6,9 @@ var (
 	// ErrInclusion is returned when an anchor's place on chain cannot be stated in a proof.
 	ErrInclusion = errors.New("not the place of this batch's anchor")
 
+	// ErrLocked is returned when another Store holds a directory of batches.
+	ErrLocked = errors.New("the batches are in use by another run")
+
 	// ErrNoReceipt is returned when a batch is asked for a receipt it does not hold.
 	ErrNoReceipt = errors.New("batch holds no such receipt")
 
@@ -17,6 +20,9 @@ var (
 
 	// ErrSaved is returned when a directory does not hold a batch as Batch.Save writes one.
 	ErrSaved = errors.New("not a saved batch")
+
+	// ErrShared is returned when an account other than the caller's can change a directory of batches.
+	ErrShared = errors.New("others can change the batches")
 
 	// ErrSigned is returned when a receipt is not valid, or lacks its signed bytes or signature.
 	ErrSigned = errors.New("receipt is not valid or not complete")

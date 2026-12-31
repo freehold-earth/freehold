@@ -7,6 +7,7 @@
 // NewBatch builds a batch.
 // Batch.Record is what the transaction carries, and Batch.Proof is the proof for one receipt.
 // Batch.Save keeps a batch on disk, and Load reads it back.
+// A Store keeps the batches of an operator in one directory, in the order they were made.
 // Check checks a proof against a receipt.
 //
 // The package reads no chain.
