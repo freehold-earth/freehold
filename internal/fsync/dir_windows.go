@@ -1,7 +1,7 @@
-package anchor
+package fsync
 
-// syncDir does nothing and returns nil.
+// Dir does nothing and returns nil.
 // NOTE: Windows cannot put a directory on disk through a handle, so the entries of dir may not be on disk.
-func syncDir(string) error {
+func Dir(string) error {
 	return nil
 }

@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/freehold-earth/freehold/internal/audit"
+	"github.com/freehold-earth/freehold/internal/fsync"
 )
 
 const (
@@ -52,7 +53,7 @@ func OpenStore(dir string) (*Store, error) {
 		return nil, fmt.Errorf("opening the batches: %w", err)
 	}
 	// An earlier call may have made the directory and stopped before this step, so every call takes it.
-	if err := syncDir(filepath.Dir(dir)); err != nil {
+	if err := fsync.Dir(filepath.Dir(dir)); err != nil {
 		return nil, fmt.Errorf("opening the batches: putting the directory that holds them on disk: %w", err)
 	}
 	if err := checkOwnerOnly(dir); err != nil {

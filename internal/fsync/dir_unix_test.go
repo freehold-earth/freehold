@@ -1,6 +1,6 @@
 //go:build unix
 
-package anchor
+package fsync
 
 import (
 	"errors"
@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestSyncUnsupported(t *testing.T) {
+func TestUnsupported(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		err  error
@@ -26,7 +26,7 @@ func TestSyncUnsupported(t *testing.T) {
 		{name: "no error"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			require.Equal(t, tc.want, syncUnsupported(tc.err))
+			require.Equal(t, tc.want, unsupported(tc.err))
 		})
 	}
 }

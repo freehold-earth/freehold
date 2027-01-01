@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/freehold-earth/freehold/internal/fsync"
 	"github.com/freehold-earth/freehold/internal/receipt"
 	"github.com/freehold-earth/freehold/internal/spal"
 	"github.com/freehold-earth/freehold/internal/terms"
@@ -106,7 +107,7 @@ func Open(path string) (*Log, error) {
 		return nil, errors.Join(fmt.Errorf("opening the audit record: %w", err), file.Close())
 	}
 	// An earlier call may have made the file and stopped before this step, so every call takes it.
-	if err := syncDir(filepath.Dir(path)); err != nil {
+	if err := fsync.Dir(filepath.Dir(path)); err != nil {
 		return nil, errors.Join(
 			fmt.Errorf("opening the audit record: putting its directory on disk: %w", err),
 			file.Close(),
