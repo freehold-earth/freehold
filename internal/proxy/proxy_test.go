@@ -312,59 +312,6 @@ func TestProxy_NotARequest(t *testing.T) {
 	}
 }
 
-func TestProxy_Plain(t *testing.T) {
-	const answer = `{"jsonrpc":"2.0","id":7,"result":{"content":[]}}`
-
-	tests := map[string]struct {
-		body     string
-		required bool
-		wantSent string
-	}{
-		"a request does not get to say what the operator committed to": {
-			body: `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"echo","_meta":` +
-				`{"earth.freehold/commitment":{"training":"allowed"},"other":1}}}`,
-			wantSent: `{"id":7,"jsonrpc":"2.0","method":"tools/call","params":{"_meta":{"other":1},"name":"echo"}}`,
-		},
-		"an operator that does not require terms passes a data-carrying request as it came": {
-			body:     `{"method":"tools/call", "id":7,"jsonrpc":"2.0","params":{"name":"echo","_meta":{"b":1,"a":2}}}`,
-			wantSent: `{"method":"tools/call", "id":7,"jsonrpc":"2.0","params":{"name":"echo","_meta":{"b":1,"a":2}}}`,
-		},
-		"an operator that requires terms still serves a request that carries no data": {
-			body:     `{"jsonrpc":"2.0","id":7,"method":"tools/list"}`,
-			required: true,
-			wantSent: `{"jsonrpc":"2.0","id":7,"method":"tools/list"}`,
-		},
-		"terms from a client that does not list the extension are not acted on": {
-			body: `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"earth.freehold/terms":` +
-				testLabel(t, testTerms, "notes", true) + `}}}`,
-			wantSent: `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"earth.freehold/terms":` +
-				testLabel(t, testTerms, "notes", true) + `}}}`,
-		},
-	}
-
-	for name, tc := range tests {
-		t.Run(name, func(t *testing.T) {
-			var sent string
-			p, auditPath := testProxy(t, func(w http.ResponseWriter, r *http.Request) {
-				body, err := io.ReadAll(r.Body)
-				if err != nil {
-					t.Error(err)
-				}
-				sent = string(body)
-				w.Header().Set("Content-Type", "application/json")
-				_, _ = io.WriteString(w, answer)
-			}, func(c *Config) { c.TermsRequired = tc.required })
-
-			resp := testPost(t, p, tc.body)
-
-			require.Equal(t, http.StatusOK, resp.Code)
-			require.Equal(t, answer, resp.Body.String())
-			require.Equal(t, tc.wantSent, sent)
-			require.Empty(t, testRead(t, auditPath))
-		})
-	}
-}
-
 func TestProxy_OtherMethods(t *testing.T) {
 	const call = `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"echo"}}`
 
@@ -434,6 +381,59 @@ func TestProxy_OtherMethods(t *testing.T) {
 
 			require.Equal(t, tc.wantStatus, resp.Code)
 			require.Equal(t, tc.want, resp.Body.String())
+		})
+	}
+}
+
+func TestProxy_Plain(t *testing.T) {
+	const answer = `{"jsonrpc":"2.0","id":7,"result":{"content":[]}}`
+
+	tests := map[string]struct {
+		body     string
+		required bool
+		wantSent string
+	}{
+		"a request does not get to say what the operator committed to": {
+			body: `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"echo","_meta":` +
+				`{"earth.freehold/commitment":{"training":"allowed"},"other":1}}}`,
+			wantSent: `{"id":7,"jsonrpc":"2.0","method":"tools/call","params":{"_meta":{"other":1},"name":"echo"}}`,
+		},
+		"an operator that does not require terms passes a data-carrying request as it came": {
+			body:     `{"method":"tools/call", "id":7,"jsonrpc":"2.0","params":{"name":"echo","_meta":{"b":1,"a":2}}}`,
+			wantSent: `{"method":"tools/call", "id":7,"jsonrpc":"2.0","params":{"name":"echo","_meta":{"b":1,"a":2}}}`,
+		},
+		"an operator that requires terms still serves a request that carries no data": {
+			body:     `{"jsonrpc":"2.0","id":7,"method":"tools/list"}`,
+			required: true,
+			wantSent: `{"jsonrpc":"2.0","id":7,"method":"tools/list"}`,
+		},
+		"terms from a client that does not list the extension are not acted on": {
+			body: `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"earth.freehold/terms":` +
+				testLabel(t, testTerms, "notes", true) + `}}}`,
+			wantSent: `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"earth.freehold/terms":` +
+				testLabel(t, testTerms, "notes", true) + `}}}`,
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			var sent string
+			p, auditPath := testProxy(t, func(w http.ResponseWriter, r *http.Request) {
+				body, err := io.ReadAll(r.Body)
+				if err != nil {
+					t.Error(err)
+				}
+				sent = string(body)
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, answer)
+			}, func(c *Config) { c.TermsRequired = tc.required })
+
+			resp := testPost(t, p, tc.body)
+
+			require.Equal(t, http.StatusOK, resp.Code)
+			require.Equal(t, answer, resp.Body.String())
+			require.Equal(t, tc.wantSent, sent)
+			require.Empty(t, testRead(t, auditPath))
 		})
 	}
 }

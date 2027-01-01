@@ -12,66 +12,6 @@ import (
 	"golang.org/x/crypto/blake2b"
 )
 
-// anchored returns where a transaction that carries the record of batch could be on chain.
-func anchored(t *testing.T, batch *Batch) Inclusion {
-	t.Helper()
-
-	// {309: the chunk array}, in the tagged form of auxiliary data.
-	auxiliary := append(unhex(t, "d90103a100a1190135"), batch.Metadatum()...)
-	hash := blake2b.Sum256(auxiliary)
-	// {0: [], 1: [], 2: 0, 7: the hash of the auxiliary data}
-	body := append(unhex(t, "a40080018002000758"+"20"), hash[:]...)
-
-	return Inclusion{
-		BlockHash:   [sha256.Size]byte{0xb1, 0x0c},
-		BlockHeight: 4_100_200,
-		BlockTime:   time.Date(2026, time.December, 28, 21, 30, 5, 0, time.UTC),
-		Network:     "preprod",
-		Slot:        91_000_333,
-		Transaction: wholeTransaction(t, body, auxiliary),
-	}
-}
-
-// edited returns proof with edit applied to its members.
-func edited(t *testing.T, proof []byte, edit func(members map[string]any)) []byte {
-	t.Helper()
-
-	var members map[string]any
-	require.NoError(t, json.Unmarshal(proof, &members))
-	edit(members)
-
-	out, err := json.Marshal(members)
-	require.NoError(t, err)
-
-	return out
-}
-
-// member returns the object under each of names in turn, starting from members.
-func member(t *testing.T, members map[string]any, names ...string) map[string]any {
-	t.Helper()
-
-	for _, name := range names {
-		next, ok := members[name].(map[string]any)
-		require.True(t, ok, "%s is not an object", name)
-		members = next
-	}
-
-	return members
-}
-
-// onlyItem returns the one item of the certificate in members.
-func onlyItem(t *testing.T, members map[string]any) map[string]any {
-	t.Helper()
-
-	items, ok := member(t, members, "certificate")["items"].([]any)
-	require.True(t, ok)
-	require.Len(t, items, 1)
-	item, ok := items[0].(map[string]any)
-	require.True(t, ok)
-
-	return item
-}
-
 func TestBatchProof(t *testing.T) {
 	tests := map[string]struct {
 		receipts int
@@ -439,6 +379,40 @@ func TestCheck_Tolerated(t *testing.T) {
 	}
 }
 
+// anchored returns where a transaction that carries the record of batch could be on chain.
+func anchored(t *testing.T, batch *Batch) Inclusion {
+	t.Helper()
+
+	// {309: the chunk array}, in the tagged form of auxiliary data.
+	auxiliary := append(unhex(t, "d90103a100a1190135"), batch.Metadatum()...)
+	hash := blake2b.Sum256(auxiliary)
+	// {0: [], 1: [], 2: 0, 7: the hash of the auxiliary data}
+	body := append(unhex(t, "a40080018002000758"+"20"), hash[:]...)
+
+	return Inclusion{
+		BlockHash:   [sha256.Size]byte{0xb1, 0x0c},
+		BlockHeight: 4_100_200,
+		BlockTime:   time.Date(2026, time.December, 28, 21, 30, 5, 0, time.UTC),
+		Network:     "preprod",
+		Slot:        91_000_333,
+		Transaction: wholeTransaction(t, body, auxiliary),
+	}
+}
+
+// edited returns proof with edit applied to its members.
+func edited(t *testing.T, proof []byte, edit func(members map[string]any)) []byte {
+	t.Helper()
+
+	var members map[string]any
+	require.NoError(t, json.Unmarshal(proof, &members))
+	edit(members)
+
+	out, err := json.Marshal(members)
+	require.NoError(t, err)
+
+	return out
+}
+
 // keys returns the names of members.
 func keys(t *testing.T, members map[string]any) []string {
 	t.Helper()
@@ -449,4 +423,30 @@ func keys(t *testing.T, members map[string]any) []string {
 	}
 
 	return names
+}
+
+// member returns the object under each of names in turn, starting from members.
+func member(t *testing.T, members map[string]any, names ...string) map[string]any {
+	t.Helper()
+
+	for _, name := range names {
+		next, ok := members[name].(map[string]any)
+		require.True(t, ok, "%s is not an object", name)
+		members = next
+	}
+
+	return members
+}
+
+// onlyItem returns the one item of the certificate in members.
+func onlyItem(t *testing.T, members map[string]any) map[string]any {
+	t.Helper()
+
+	items, ok := member(t, members, "certificate")["items"].([]any)
+	require.True(t, ok)
+	require.Len(t, items, 1)
+	item, ok := items[0].(map[string]any)
+	require.True(t, ok)
+
+	return item
 }

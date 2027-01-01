@@ -13,32 +13,6 @@ import (
 	"golang.org/x/crypto/blake2b"
 )
 
-// conformanceError returns the error that stands for code, an error code of the conformance vectors.
-func conformanceError(t *testing.T, code string) error {
-	t.Helper()
-
-	errs := map[string]error{
-		"CHUNK_TOO_LARGE":       errChunkTooLong,
-		"MALFORMED_CBOR":        errMalformed,
-		"METADATA_NOT_FOUND":    errNoRecord,
-		"TX_INTEGRITY_MISMATCH": errUnbound,
-	}
-	require.Contains(t, errs, code)
-
-	return errs[code]
-}
-
-// wholeTransaction returns a transaction that holds body and auxiliary, with no witnesses.
-func wholeTransaction(t *testing.T, body []byte, auxiliary []byte) []byte {
-	t.Helper()
-
-	// [body, {}, true, auxiliary]
-	out := append([]byte{0x84}, body...)
-	out = append(out, 0xa0, 0xf5)
-
-	return append(out, auxiliary...)
-}
-
 func TestCarriedRecord_BindingVectors(t *testing.T) {
 	var file struct {
 		Vectors []struct {
@@ -282,4 +256,30 @@ func TestJoinChunks_Vectors(t *testing.T) {
 			require.ErrorIs(t, err, conformanceError(t, tc.ExpectedErrorCode))
 		})
 	}
+}
+
+// conformanceError returns the error that stands for code, an error code of the conformance vectors.
+func conformanceError(t *testing.T, code string) error {
+	t.Helper()
+
+	errs := map[string]error{
+		"CHUNK_TOO_LARGE":       errChunkTooLong,
+		"MALFORMED_CBOR":        errMalformed,
+		"METADATA_NOT_FOUND":    errNoRecord,
+		"TX_INTEGRITY_MISMATCH": errUnbound,
+	}
+	require.Contains(t, errs, code)
+
+	return errs[code]
+}
+
+// wholeTransaction returns a transaction that holds body and auxiliary, with no witnesses.
+func wholeTransaction(t *testing.T, body []byte, auxiliary []byte) []byte {
+	t.Helper()
+
+	// [body, {}, true, auxiliary]
+	out := append([]byte{0x84}, body...)
+	out = append(out, 0xa0, 0xf5)
+
+	return append(out, auxiliary...)
 }

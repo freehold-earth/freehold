@@ -15,6 +15,17 @@ import (
 	"github.com/freehold-earth/freehold/internal/spal"
 )
 
+// maxNumberBytes is the maximum length of a numeric ID that is compared by value.
+const maxNumberBytes = 64
+
+var (
+	// errAnsweredTwice is the error for a second response to one request.
+	errAnsweredTwice = errors.New("the server answered one request twice")
+
+	// errUnrecorded is the error for a receipt that could not be written to the audit record.
+	errUnrecorded = errors.New("the receipt could not be recorded")
+)
+
 // exchange is the state of one request and its response.
 type exchange struct {
 	// conditions is the conditions the operator has committed to for the request.
@@ -42,17 +53,6 @@ type exchange struct {
 	// said is the terms label of the request, or nil when the request has no well-formed label.
 	said *sent
 }
-
-// maxNumberBytes is the maximum length of a numeric ID that is compared by value.
-const maxNumberBytes = 64
-
-var (
-	// errAnsweredTwice is the error for a second response to one request.
-	errAnsweredTwice = errors.New("the server answered one request twice")
-
-	// errUnrecorded is the error for a receipt that could not be written to the audit record.
-	errUnrecorded = errors.New("the receipt could not be recorded")
-)
 
 // advertise sets advertised in a discovery result, under the terms extension.
 func advertise(result map[string]jsontext.Value, advertised advertisement) error {
