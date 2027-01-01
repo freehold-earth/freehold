@@ -1,5 +1,5 @@
 # Build context is the repository root: docker build -f agent/Dockerfile .
-FROM python:3.13-alpine AS builder
+FROM python:3.15-alpine AS builder
 ENV PYTHONUNBUFFERED=1
 WORKDIR /app
 RUN apk add --no-cache gcc musl-dev postgresql-dev libffi-dev openssl-dev curl
@@ -16,7 +16,7 @@ COPY spec/src ./spec/src
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --package freehold-agent
 
-FROM python:3.13-alpine
+FROM python:3.15-alpine
 ENV PYTHONUNBUFFERED=1
 WORKDIR /app
 RUN apk add --no-cache libpq libffi openssl curl
