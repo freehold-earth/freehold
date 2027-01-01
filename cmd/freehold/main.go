@@ -41,6 +41,7 @@ func newRootCmd() *cobra.Command {
 	rootCmd.SetVersionTemplate("{{.Name}} {{.Version}}\n")
 	rootCmd.Version = version.String()
 
+	rootCmd.AddCommand(newAuditCmd())
 	rootCmd.AddCommand(newKeyCmd())
 	rootCmd.AddCommand(newProxyCmd())
 

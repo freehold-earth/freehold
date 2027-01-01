@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -44,13 +45,16 @@ func TestBatch_Save(t *testing.T) {
 	require.Len(t, entries, 1)
 
 	// Only the owner can read what was written.
-	info, err := os.Stat(dir)
-	require.NoError(t, err)
-	require.Equal(t, fs.FileMode(0o700), info.Mode().Perm())
-	for _, name := range []string{leavesFile, privateFile} {
-		info, err := os.Stat(filepath.Join(dir, name))
+	// Windows does not keep these permissions.
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(dir)
 		require.NoError(t, err)
-		require.Equal(t, fs.FileMode(0o600), info.Mode().Perm())
+		require.Equal(t, fs.FileMode(0o700), info.Mode().Perm())
+		for _, name := range []string{leavesFile, privateFile} {
+			info, err := os.Stat(filepath.Join(dir, name))
+			require.NoError(t, err)
+			require.Equal(t, fs.FileMode(0o600), info.Mode().Perm())
+		}
 	}
 
 	t.Run("a directory that exists", func(t *testing.T) {

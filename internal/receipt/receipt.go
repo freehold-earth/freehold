@@ -128,24 +128,24 @@ func Sign(key ed25519.PrivateKey, statement Statement) (Receipt, error) {
 // It returns ErrReceipt when a member of the receipt is not valid, or its operator DID names no signing key.
 // NOTE: Signed does not verify the signature.
 func (r Receipt) Signed() (message []byte, signature []byte, err error) {
-	// The reader checks every member, so the receipt is read back from its wire form.
-	encoded, err := json.Marshal(r)
+	_, message, signature, err = r.verificationInputs()
+
+	return message, signature, err
+}
+
+// Verify returns nil when the receipt's signature is by the key that its operator DID names.
+// It returns ErrReceipt when a member of the receipt is not valid, or the signature does not cover the receipt.
+// NOTE: Verify does not show that the operator is one the caller expects.
+func (r Receipt) Verify() error {
+	key, message, signature, err := r.verificationInputs()
 	if err != nil {
-		return nil, nil, fmt.Errorf("%w: %w", ErrReceipt, err)
+		return err
 	}
-	parsed, err := read(encoded)
-	if err != nil {
-		return nil, nil, fmt.Errorf("%w: %w", ErrReceipt, err)
-	}
-	if _, err := didkey.PublicKey(parsed.operator); err != nil {
-		return nil, nil, fmt.Errorf("%w: the operator DID names no signing key", ErrReceipt)
-	}
-	message, err = parsed.statement.signedBytes(parsed.operator)
-	if err != nil {
-		return nil, nil, fmt.Errorf("%w: %w", ErrReceipt, err)
+	if !ed25519.Verify(key, message, signature) {
+		return fmt.Errorf("%w: the signature does not cover the receipt", ErrReceipt)
 	}
 
-	return message, parsed.signature, nil
+	return nil
 }
 
 // receipt returns the wire form of the statement, signed by operatorDID with signature.
@@ -215,4 +215,29 @@ func (s Statement) validate() error {
 	}
 
 	return nil
+}
+
+// verificationInputs returns the key that the receipt's operator DID names, the canonical bytes that the receipt's
+// signature covers, and the signature as raw bytes.
+// It returns ErrReceipt when a member of the receipt is not valid, or its operator DID names no signing key.
+func (r Receipt) verificationInputs() (key ed25519.PublicKey, message []byte, signature []byte, err error) {
+	// The reader checks every member, so the receipt is read back from its wire form.
+	encoded, err := json.Marshal(r)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("%w: %w", ErrReceipt, err)
+	}
+	parsed, err := read(encoded)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("%w: %w", ErrReceipt, err)
+	}
+	key, err = didkey.PublicKey(parsed.operator)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("%w: the operator DID names no signing key", ErrReceipt)
+	}
+	message, err = parsed.statement.signedBytes(parsed.operator)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("%w: %w", ErrReceipt, err)
+	}
+
+	return key, message, parsed.signature, nil
 }

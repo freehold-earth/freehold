@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -92,7 +93,8 @@ type Log struct {
 type Outcome string
 
 // Open opens the record in the file at path for appending and keeps its existing content.
-// It creates a missing file, which only its owner may read and write.
+// It creates a missing file, which only its owner may read and write, and returns once the file's name is on disk.
+// The caller must be able to read the directory that holds the file.
 // It terminates a partial last line, so that each later line starts on a line of its own.
 func Open(path string) (*Log, error) {
 	file, err := os.OpenFile(path, os.O_RDWR|os.O_APPEND|os.O_CREATE, ownerOnly)
@@ -102,6 +104,13 @@ func Open(path string) (*Log, error) {
 
 	if err := endLastLine(file); err != nil {
 		return nil, errors.Join(fmt.Errorf("opening the audit record: %w", err), file.Close())
+	}
+	// An earlier call may have made the file and stopped before this step, so every call takes it.
+	if err := syncDir(filepath.Dir(path)); err != nil {
+		return nil, errors.Join(
+			fmt.Errorf("opening the audit record: putting its directory on disk: %w", err),
+			file.Close(),
+		)
 	}
 
 	return &Log{file: file}, nil

@@ -13,6 +13,9 @@ key_file = "operator.pem"
 # The operator's audit record. It is made if it is not there, and only ever added to.
 audit_file = "audit.jsonl"
 
+# The directory `freehold audit batch` saves the operator's batches of receipts in. The proxy does not use it.
+batch_dir = "batches"
+
 # "required" serves no data-carrying request without terms. "optional" serves such a request as plain MCP.
 terms = "required"
 

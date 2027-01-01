@@ -27,10 +27,13 @@ const toleranceTable = "tolerance"
 // None has a default.
 var toleranceKeys = []string{"custody", "retention_min_seconds", "training", "aggregation", "resale"}
 
-// proxyFile is the configuration of the proxy command as its file states it.
-type proxyFile struct {
+// configFile is an operator's configuration as its file states it.
+type configFile struct {
 	// AuditFile is the path of the operator's audit record.
 	AuditFile string `toml:"audit_file"`
+
+	// BatchDir is the path of the directory of the operator's batches, which the proxy does not use.
+	BatchDir string `toml:"batch_dir"`
 
 	// KeyFile is the path of the operator's signing key.
 	KeyFile string `toml:"key_file"`
@@ -104,40 +107,9 @@ func pathFrom(dir string, path string) string {
 	return filepath.Join(dir, path)
 }
 
-// readProxyFile reads the configuration file at path.
-// A relative path in the file is resolved against the directory of the file.
-// It returns an error that names every unknown key and every tolerance limit the file leaves unstated.
-func readProxyFile(path string) (proxyFile, error) {
-	var file proxyFile
-	meta, err := toml.DecodeFile(path, &file)
-	if err != nil {
-		return proxyFile{}, fmt.Errorf("reading the configuration: %w", err)
-	}
-
-	// An unknown key is likely a misspelled one, and starting without the limit it meant is worse than not starting.
-	var errs []error
-	for _, key := range meta.Undecoded() {
-		errs = append(errs, fmt.Errorf("the configuration has no key named %s", key))
-	}
-	for _, key := range toleranceKeys {
-		if !meta.IsDefined(toleranceTable, key) {
-			errs = append(errs, fmt.Errorf("%s.%s is not stated", toleranceTable, key))
-		}
-	}
-	if len(errs) > 0 {
-		return proxyFile{}, fmt.Errorf("reading the configuration at %s: %w", path, errors.Join(errs...))
-	}
-
-	dir := filepath.Dir(path)
-	file.KeyFile = pathFrom(dir, file.KeyFile)
-	file.AuditFile = pathFrom(dir, file.AuditFile)
-
-	return file, nil
-}
-
-// settings returns the validated configuration that the file holds.
+// proxySettings returns the validated configuration of the proxy that the file holds.
 // The error names every part that is not usable.
-func (f proxyFile) settings() (proxySettings, error) {
+func (f configFile) proxySettings() (proxySettings, error) {
 	settings := proxySettings{
 		auditFile:    f.AuditFile,
 		keyFile:      f.KeyFile,
@@ -199,4 +171,41 @@ func (f proxyFile) settings() (proxySettings, error) {
 	}
 
 	return settings, nil
+}
+
+// readConfig reads the configuration file at path, which must state each of the tolerance limits in required.
+// A relative path in the file is resolved against the directory of the file.
+// It returns an error that names every unknown key and every such limit the file leaves unstated.
+func readConfig(path string, required []string) (configFile, error) {
+	var file configFile
+	meta, err := toml.DecodeFile(path, &file)
+	if err != nil {
+		return configFile{}, fmt.Errorf("reading the configuration: %w", err)
+	}
+
+	// An unknown key is likely a misspelled one, and starting without the limit it meant is worse than not starting.
+	var errs []error
+	for _, key := range meta.Undecoded() {
+		errs = append(errs, fmt.Errorf("the configuration has no key named %s", key))
+	}
+	for _, key := range required {
+		if !meta.IsDefined(toleranceTable, key) {
+			errs = append(errs, fmt.Errorf("%s.%s is not stated", toleranceTable, key))
+		}
+	}
+	if len(errs) > 0 {
+		return configFile{}, fmt.Errorf("reading the configuration at %s: %w", path, errors.Join(errs...))
+	}
+
+	dir := filepath.Dir(path)
+	file.KeyFile = pathFrom(dir, file.KeyFile)
+	file.AuditFile = pathFrom(dir, file.AuditFile)
+	file.BatchDir = pathFrom(dir, file.BatchDir)
+
+	return file, nil
+}
+
+// readProxyFile reads the configuration file at path for the proxy, which needs every tolerance limit stated.
+func readProxyFile(path string) (configFile, error) {
+	return readConfig(path, toleranceKeys)
 }

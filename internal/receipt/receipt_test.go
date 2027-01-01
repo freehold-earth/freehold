@@ -68,6 +68,36 @@ func TestReceipt_Signed(t *testing.T) {
 	}
 }
 
+func TestReceipt_Verify(t *testing.T) {
+	made, err := Sign(testKey(t), testStatement(t))
+	require.NoError(t, err)
+
+	require.NoError(t, made.Verify())
+
+	t.Run("a member changed after signing", func(t *testing.T) {
+		changed := made
+		changed.RequestID = "another request"
+
+		require.ErrorIs(t, changed.Verify(), ErrReceipt)
+	})
+
+	t.Run("a signature by another key", func(t *testing.T) {
+		other, err := Sign(ed25519.NewKeyFromSeed(bytes.Repeat([]byte{9}, ed25519.SeedSize)), testStatement(t))
+		require.NoError(t, err)
+		changed := made
+		changed.Signature = other.Signature
+
+		require.ErrorIs(t, changed.Verify(), ErrReceipt)
+	})
+
+	t.Run("a member that is not valid", func(t *testing.T) {
+		changed := made
+		changed.Nonce = "not hex"
+
+		require.ErrorIs(t, changed.Verify(), ErrReceipt)
+	})
+}
+
 func TestSign(t *testing.T) {
 	key := testKey(t)
 	statement := testStatement(t)

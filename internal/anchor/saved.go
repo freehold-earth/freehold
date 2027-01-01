@@ -336,16 +336,6 @@ func (b *Batch) saved(readTo audit.Position) savedBatch {
 	return saved
 }
 
-// syncDir writes the entries of the directory dir to disk.
-func syncDir(dir string) error {
-	opened, err := os.Open(dir)
-	if err != nil {
-		return err
-	}
-
-	return errors.Join(opened.Sync(), opened.Close())
-}
-
 // writeSynced writes content to a new file at path that only its owner can read, and returns once it is on disk.
 func writeSynced(path string, content []byte) error {
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, ownerOnly)
