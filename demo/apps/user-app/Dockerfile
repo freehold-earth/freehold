@@ -1,7 +1,7 @@
 # Build context is the repository root: docker build -f demo/apps/user-app/Dockerfile .
 
 # Argon2id as WebAssembly, which the page runs to open the vault.
-FROM golang:1.27.4-bookworm AS argon2
+FROM golang:1.27.5-bookworm AS argon2
 WORKDIR /src
 COPY go.mod go.sum Makefile ./
 COPY cmd/argon2-wasm cmd/argon2-wasm
