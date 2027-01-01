@@ -52,6 +52,8 @@ This writes a new signing key (Ed25519) to `operator.pem`, readable by you alone
 did:key:z6Mk...
 ```
 
+The command writes the key and the directory that holds it to disk before it returns, so that the key survives a power cut. You must be able to read that directory, and the disk must be able to sync a file. The command makes no key if it cannot do this. On Windows, and on storage that cannot sync a folder, the folder is not written to disk, so a new key can still be lost in a power cut: see [the limits](#limits-to-know-about).
+
 The identifier is how end-users know a receipt is yours. Give it to the people whose agents will call you.
 
 Keep the file safe and keep a copy. Whoever holds it can sign as you, a lost key cannot be made again, and the command never writes over a file that is already there.
@@ -217,6 +219,8 @@ What to know about it:
 - **Two runs at once cannot collide.** The second stops and says the batches are in use.
 - **What it skips or rejects, it reports** on standard error. It still saves the batch, and then ends with an error, so that whatever schedules the command flags the run. The next run starts after that batch and is not affected. It skips a line of the audit record that is not an audit line, such as one a full disk cut short. It rejects a receipt that is malformed or that its signature does not cover. A rejected receipt is in no batch, and the command says which one it was, counted among the receipts that run read, and why.
 
+**Do not rotate the audit record.** Nothing moves it aside or starts a new one for you, and there is no routine for doing so yet. If a log rotation tool moves or shortens the file, every later run stops as described next, and no new receipt is put in a batch until you repair it.
+
 **If the audit record is not the one the last run read, the command stops and saves nothing.** It remembers the last line it read. If that line is no longer where it was, because the file was replaced, shortened or restored from an older copy, it reports that the audit record is not the one that was read before. Nothing overrides this. The check looks at that one line only. It does not notice a change to the lines before it, so check a record you have restored yourself before you run the command on it. Put back the record the earlier batches were made from. If you cannot, keep the old directory and name a new, empty `batch_dir`: the command then reads the record you have from its start. A receipt that is in an old batch and still in the record lands in a new batch as well. That is a repair and not a routine, because a receipt is meant to be in exactly one batch.
 
 ## What an agent sees
@@ -269,7 +273,7 @@ The hop from that endpoint to the proxy is plain HTTP, so keep the two on one ma
 - The proxy holds the terms it has been sent in memory, up to 1024 of them, and forgets them when it stops. An agent whose terms are no longer held is told `terms_unknown` and sends them again.
 - One proxy answers for one operator, with one key and one tolerance.
 - `freehold audit batch` reads the whole of what is new in the audit record into memory, which is a few hundred bytes for each receipt.
-- Some storage, such as some network shares, cannot write a folder's own entry to disk on request. A new audit record or a new batch there can be lost if the machine loses power just after it is made. Each audit line is still written to disk before its receipt is given out. Keep the audit record and `batch_dir` on a local disk if you can. On Windows this holds on a local disk as well, because Windows offers no way to ask for it.
+- Some storage, such as some network shares, cannot write a folder's own entry to disk on request. A new key, a new audit record or a new batch there can be lost if the machine loses power just after it is made. Each audit line is still written to disk before its receipt is given out. Keep the key, the audit record and `batch_dir` on a local disk if you can. On Windows this holds on a local disk as well, because Windows offers no way to ask for it.
 - On Windows, a file's permissions do not keep other accounts out the way they do on Linux and macOS. Keep the key, the audit record and `batch_dir` in a folder only your account can open. On Windows `freehold audit batch` also needs permission to write to the audit record, though it writes nothing, because Windows flushes a file to disk only for a writer.
 
 ## Try it

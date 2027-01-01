@@ -10,7 +10,10 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"runtime"
+
+	"github.com/freehold-earth/freehold/internal/fsync"
 )
 
 const (
@@ -32,6 +35,9 @@ const (
 
 // Create generates an Ed25519 private key, writes it to a new owner-only file at path, and returns it.
 // It returns ErrExists if a file already exists at path, and it never overwrites one.
+// It returns once the key file is on disk.
+// NOTE: On Windows, and on storage that cannot put a directory on disk, the name of the file may not be on disk.
+// NOTE: The storage must be able to put a file on disk, and the caller must be able to read the directory of path.
 func Create(path string) (ed25519.PrivateKey, error) {
 	_, key, err := ed25519.GenerateKey(nil)
 	if err != nil {
@@ -50,10 +56,14 @@ func Create(path string) (ed25519.PrivateKey, error) {
 		return nil, fmt.Errorf("creating the key file: %w", err)
 	}
 
-	err = errors.Join(pem.Encode(file, &pem.Block{Type: blockType, Bytes: der}), file.Close())
+	err = errors.Join(writeKey(file, der), file.Close())
 	if err != nil {
 		// A partial key file is removed because it cannot be read and would block the next Create.
 		return nil, errors.Join(fmt.Errorf("writing the key file: %w", err), os.Remove(path))
+	}
+	if err := fsync.Dir(filepath.Dir(path)); err != nil {
+		// A key file whose name may not be on disk is removed, because it would block the next Create.
+		return nil, errors.Join(fmt.Errorf("putting the directory of the key file on disk: %w", err), os.Remove(path))
 	}
 
 	return key, nil
@@ -108,4 +118,13 @@ func Read(path string) (key ed25519.PrivateKey, err error) {
 	}
 
 	return key, nil
+}
+
+// writeKey writes the PEM block of der, a PKCS #8 private key, to file, and returns once it is on disk.
+func writeKey(file *os.File, der []byte) error {
+	if err := pem.Encode(file, &pem.Block{Type: blockType, Bytes: der}); err != nil {
+		return err
+	}
+
+	return file.Sync()
 }

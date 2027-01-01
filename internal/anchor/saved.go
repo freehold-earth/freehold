@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 
 	"github.com/freehold-earth/freehold/internal/audit"
+	"github.com/freehold-earth/freehold/internal/fsync"
 )
 
 const (
@@ -134,7 +135,7 @@ func (b *Batch) Save(dir string, readTo audit.Position) (err error) {
 	if err := writeSynced(filepath.Join(staging, privateFile), private); err != nil {
 		return fmt.Errorf("saving a batch: %w", err)
 	}
-	if err := syncDir(staging); err != nil {
+	if err := fsync.Dir(staging); err != nil {
 		return fmt.Errorf("saving a batch: %w", err)
 	}
 	if err := os.Rename(staging, dir); err != nil {
@@ -142,7 +143,7 @@ func (b *Batch) Save(dir string, readTo audit.Position) (err error) {
 	}
 	// The new name is on disk once the directory that holds it is.
 	// Until then a crash can undo the move, so the batch is taken away and not reported as saved.
-	if err := syncDir(filepath.Dir(dir)); err != nil {
+	if err := fsync.Dir(filepath.Dir(dir)); err != nil {
 		return fmt.Errorf("saving a batch: %w", errors.Join(err, os.RemoveAll(dir)))
 	}
 

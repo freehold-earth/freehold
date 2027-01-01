@@ -180,7 +180,9 @@ func metadataValue(auxiliary []byte) ([]byte, error) {
 			return reader.skip(1)
 		})
 	case first.major == majorTag && first.value == auxiliaryTag:
-		_, _ = reader.head()
+		if _, err := reader.head(); err != nil {
+			return nil, err
+		}
 		keyed := false
 		err = reader.uintMap(func(key uint64) error {
 			if key != auxiliaryMetadataKey {

@@ -33,6 +33,11 @@ const (
 	storedTerms = 1024
 )
 
+// bodiless lists the HTTP methods, other than POST, that the proxy forwards.
+// A request with one of them is forwarded only when it has no body.
+// The methods are in the order the Allow header lists them.
+var bodiless = []string{http.MethodGet, http.MethodHead, http.MethodDelete, http.MethodOptions}
+
 // Recorder is an operator's audit record of requests made under terms.
 type Recorder interface {
 	// Record adds entry to the record and returns once the entry is stored.
@@ -109,11 +114,6 @@ type Proxy struct {
 	// tolerance is the strictest terms the operator serves under.
 	tolerance spal.Tolerance
 }
-
-// bodiless lists the HTTP methods, other than POST, that the proxy forwards.
-// A request with one of them is forwarded only when it has no body.
-// The methods are in the order the Allow header lists them.
-var bodiless = []string{http.MethodGet, http.MethodHead, http.MethodDelete, http.MethodOptions}
 
 // exchangeKey is the context key for the exchange of a request.
 type exchangeKey struct{}

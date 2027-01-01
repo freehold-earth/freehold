@@ -97,8 +97,8 @@ func batchSettingsFrom(cmd *cobra.Command) (batchSettings, error) {
 	return settings, nil
 }
 
-// incomplete returns errBatchIncomplete when the run rejected a receipt or skipped a line, and nil otherwise.
-func (r batchResult) incomplete() error {
+// checkComplete returns errBatchIncomplete when the run rejected a receipt or skipped a line, and nil otherwise.
+func (r batchResult) checkComplete() error {
 	if len(r.rejected) == 0 && r.malformedLines == 0 {
 		return nil
 	}
@@ -137,7 +137,7 @@ func newAuditBatchCmd() *cobra.Command {
 				return err
 			}
 
-			return result.incomplete()
+			return result.checkComplete()
 		},
 	}
 
@@ -179,7 +179,8 @@ func (r batchResult) report(out io.Writer, errOut io.Writer) error {
 	return err
 }
 
-// runBatch saves one batch of the receipts in the audit record that no earlier batch holds.
+// runBatch saves one batch of the valid receipts that the audit record gained since the last batch.
+// A receipt that is not valid is in no batch, and result says which one it was.
 // It saves a batch when there are none.
 func runBatch(settings batchSettings) (result batchResult, err error) {
 	store, err := anchor.OpenStore(settings.batchDir)

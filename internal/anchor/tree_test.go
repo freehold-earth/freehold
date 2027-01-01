@@ -11,47 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// digest decodes text, which must be the hex of one SHA-256 output.
-func digest(t *testing.T, text string) [sha256.Size]byte {
-	t.Helper()
-
-	raw := unhex(t, text)
-	require.Len(t, raw, sha256.Size)
-
-	return [sha256.Size]byte(raw)
-}
-
-// digests decodes each of texts with digest.
-func digests(t *testing.T, texts []string) [][sha256.Size]byte {
-	t.Helper()
-
-	var out [][sha256.Size]byte
-	for _, text := range texts {
-		out = append(out, digest(t, text))
-	}
-
-	return out
-}
-
-// label309 decodes into target the conformance file at name, a path under testdata/label-309.
-func label309(t *testing.T, name string, target any) {
-	t.Helper()
-
-	data, err := os.ReadFile(filepath.Join("testdata", "label-309", filepath.FromSlash(name)))
-	require.NoError(t, err)
-	require.NoError(t, json.Unmarshal(data, target))
-}
-
-// unhex decodes text, which must be hex.
-func unhex(t *testing.T, text string) []byte {
-	t.Helper()
-
-	raw, err := hex.DecodeString(text)
-	require.NoError(t, err)
-
-	return raw
-}
-
 func TestRootFromPath_Refused(t *testing.T) {
 	leaves := make([][sha256.Size]byte, 7)
 	for i := range leaves {
@@ -170,4 +129,45 @@ func TestTreeRoot_Vectors(t *testing.T) {
 			require.Equal(t, digest(t, tc.Root), treeRoot(digests(t, tc.Leaves)))
 		})
 	}
+}
+
+// digest decodes text, which must be the hex of one SHA-256 output.
+func digest(t *testing.T, text string) [sha256.Size]byte {
+	t.Helper()
+
+	raw := unhex(t, text)
+	require.Len(t, raw, sha256.Size)
+
+	return [sha256.Size]byte(raw)
+}
+
+// digests decodes each of texts with digest.
+func digests(t *testing.T, texts []string) [][sha256.Size]byte {
+	t.Helper()
+
+	var out [][sha256.Size]byte
+	for _, text := range texts {
+		out = append(out, digest(t, text))
+	}
+
+	return out
+}
+
+// label309 decodes into target the conformance file at name, a path under testdata/label-309.
+func label309(t *testing.T, name string, target any) {
+	t.Helper()
+
+	data, err := os.ReadFile(filepath.Join("testdata", "label-309", filepath.FromSlash(name)))
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(data, target))
+}
+
+// unhex decodes text, which must be hex.
+func unhex(t *testing.T, text string) []byte {
+	t.Helper()
+
+	raw, err := hex.DecodeString(text)
+	require.NoError(t, err)
+
+	return raw
 }

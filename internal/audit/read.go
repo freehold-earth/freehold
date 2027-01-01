@@ -50,11 +50,6 @@ type Served struct {
 	Unreadable int
 }
 
-// Valid reports whether p can be a place in a record: the start, or the end of a line that p names.
-func (p Position) Valid() bool {
-	return p.Offset >= 0 && (p.Offset == 0) == (p.LineHash == "")
-}
-
 // ReadServed reads the record in the file at path from the place from to its last whole line.
 // A last line that has no line ending is not read, because it may still be being written.
 // What it read is on disk when it returns, so a place it returns stays in the record through a loss of power.
@@ -112,6 +107,11 @@ func ReadServed(path string, from Position) (served Served, err error) {
 	}
 
 	return served, nil
+}
+
+// Valid reports whether p can be a place in a record: the start, or the end of a line that p names.
+func (p Position) Valid() bool {
+	return p.Offset >= 0 && (p.Offset == 0) == (p.LineHash == "")
 }
 
 // checkPosition returns ErrChanged when the record in file does not hold the line that position names, ending at position.

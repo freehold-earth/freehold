@@ -9,11 +9,11 @@ const (
 	// chunkSize is the longest byte string that the Cardano ledger accepts in transaction metadata.
 	chunkSize = 64
 
-	// treeAlgorithm is the CIP-0190 name of the tree: the Merkle tree of RFC 9162 with SHA-256.
-	treeAlgorithm = "rfc9162-sha256"
-
 	// recordVersion is the version of the CIP-0190 record.
 	recordVersion = 1
+
+	// treeAlgorithm is the CIP-0190 name of the tree: the Merkle tree of RFC 9162 with SHA-256.
+	treeAlgorithm = "rfc9162-sha256"
 )
 
 // chunkArray returns the value that a transaction carries under the metadata label for body, the bytes of a record.
