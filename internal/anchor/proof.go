@@ -155,7 +155,7 @@ func Check(proof []byte, signed Signed) (Claim, error) {
 	cert := object.Certificate
 	switch {
 	case object.Version != proofVersion:
-		return Claim{}, refuse("not version 1 of the proof format")
+		return Claim{}, refuse(fmt.Sprintf("not version %d of the proof format", proofVersion))
 	case cert.Format != certificateFormat:
 		return Claim{}, refuse("certificate is in another format")
 	case cert.Merkle.TreeAlg != treeAlgorithm:
