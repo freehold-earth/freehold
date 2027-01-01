@@ -269,7 +269,8 @@ The hop from that endpoint to the proxy is plain HTTP, so keep the two on one ma
 - The proxy holds the terms it has been sent in memory, up to 1024 of them, and forgets them when it stops. An agent whose terms are no longer held is told `terms_unknown` and sends them again.
 - One proxy answers for one operator, with one key and one tolerance.
 - `freehold audit batch` reads the whole of what is new in the audit record into memory, which is a few hundred bytes for each receipt.
-- On Windows, a file's permissions do not keep other accounts out the way they do on Linux and macOS. Keep the key, the audit record and `batch_dir` in a folder only your account can open.
+- Some storage, such as some network shares, cannot write a folder's own entry to disk on request. A new audit record or a new batch there can be lost if the machine loses power just after it is made. Each audit line is still written to disk before its receipt is given out. Keep the audit record and `batch_dir` on a local disk if you can. On Windows this holds on a local disk as well, because Windows offers no way to ask for it.
+- On Windows, a file's permissions do not keep other accounts out the way they do on Linux and macOS. Keep the key, the audit record and `batch_dir` in a folder only your account can open. On Windows `freehold audit batch` also needs permission to write to the audit record, though it writes nothing, because Windows flushes a file to disk only for a writer.
 
 ## Try it
 
