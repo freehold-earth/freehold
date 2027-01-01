@@ -52,6 +52,8 @@ This writes a new signing key (Ed25519) to `operator.pem`, readable by you alone
 did:key:z6Mk...
 ```
 
+The command writes the key and the directory that holds it to disk before it returns, so that the key survives a power cut. You must be able to read that directory, and the disk must be able to sync a file. The command makes no key if it cannot do this. On Windows, and on storage that cannot sync a folder, the folder is not written to disk, so a new key can still be lost in a power cut: see [the limits](#limits-to-know-about).
+
 The identifier is how end-users know a receipt is yours. Give it to the people whose agents will call you.
 
 Keep the file safe and keep a copy. Whoever holds it can sign as you, a lost key cannot be made again, and the command never writes over a file that is already there.
@@ -269,7 +271,7 @@ The hop from that endpoint to the proxy is plain HTTP, so keep the two on one ma
 - The proxy holds the terms it has been sent in memory, up to 1024 of them, and forgets them when it stops. An agent whose terms are no longer held is told `terms_unknown` and sends them again.
 - One proxy answers for one operator, with one key and one tolerance.
 - `freehold audit batch` reads the whole of what is new in the audit record into memory, which is a few hundred bytes for each receipt.
-- Some storage, such as some network shares, cannot write a folder's own entry to disk on request. A new audit record or a new batch there can be lost if the machine loses power just after it is made. Each audit line is still written to disk before its receipt is given out. Keep the audit record and `batch_dir` on a local disk if you can. On Windows this holds on a local disk as well, because Windows offers no way to ask for it.
+- Some storage, such as some network shares, cannot write a folder's own entry to disk on request. A new key, a new audit record or a new batch there can be lost if the machine loses power just after it is made. Each audit line is still written to disk before its receipt is given out. Keep the key, the audit record and `batch_dir` on a local disk if you can. On Windows this holds on a local disk as well, because Windows offers no way to ask for it.
 - On Windows, a file's permissions do not keep other accounts out the way they do on Linux and macOS. Keep the key, the audit record and `batch_dir` in a folder only your account can open. On Windows `freehold audit batch` also needs permission to write to the audit record, though it writes nothing, because Windows flushes a file to disk only for a writer.
 
 ## Try it

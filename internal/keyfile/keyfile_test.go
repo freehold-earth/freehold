@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -30,6 +31,23 @@ func TestCreate(t *testing.T) {
 	stored, err := Read(path)
 	require.NoError(t, err)
 	require.Equal(t, key, stored)
+}
+
+func TestCreate_ADirectoryThatCannotBeSynced(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("the test needs a directory that the caller cannot read")
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "operator.pem")
+	require.NoError(t, os.Chmod(dir, 0o300))
+	t.Cleanup(func() { require.NoError(t, os.Chmod(dir, 0o700)) })
+
+	_, err := Create(path)
+	require.ErrorIs(t, err, fs.ErrPermission)
+	require.ErrorContains(t, err, "putting the directory of the key file on disk")
+
+	require.NoError(t, os.Chmod(dir, 0o700))
+	require.NoFileExists(t, path)
 }
 
 func TestCreate_MakesADifferentKeyEachTime(t *testing.T) {
